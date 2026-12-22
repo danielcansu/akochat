@@ -1,0 +1,18 @@
+* { box-sizing: border-box; }
+body { margin: 0; padding: 24px 28px; font: 15px/1.5 "Segoe UI", system-ui, sans-serif; color: #e9edf5; background: #151922; }
+h1 { margin: 0; font-size: 24px; }
+h2 { margin: 24px 0 4px; font-size: 17px; }
+#status { margin: 2px 0 20px; color: #aeb8cc; }
+label { display: block; font-weight: 600; margin-bottom: 4px; }
+input { width: 100%; padding: 9px 11px; font: inherit; color: inherit; background: #0d1017; border: 1px solid #3a4359; border-radius: 6px; }
+input:focus-visible, button:focus-visible { outline: 2px solid #7fb0ff; outline-offset: 2px; }
+.help { margin: 4px 0 18px; font-size: 13px; color: #aeb8cc; }
+button { padding: 9px 16px; font: inherit; font-weight: 600; color: #fff; background: #2f6fde; border: 0; border-radius: 6px; cursor: pointer; }
+button:hover { background: #4682ea; }
+button:disabled { opacity: 0.6; cursor: default; }
+.link { padding: 0; font-weight: 400; color: #8db8ff; background: none; text-decoration: underline; }
+.link:hover { color: #b5d0ff; background: none; }
+#error { min-height: 1.5em; margin: 8px 0 0; color: #ff9c9c; }
+ol { margin: 0 0 14px; padding-left: 20px; }
+code { padding: 1px 5px; background: #0d1017; border-radius: 4px; }
+.note { margin: 24px 0 0; font-size: 13px; color: #aeb8cc; }

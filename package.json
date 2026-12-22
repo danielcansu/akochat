@@ -1,0 +1,67 @@
+{
+  "name": "akochat",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Live-textning av Discord-samtal ovanpå World of Warcraft",
+  "engines": {
+    "node": ">=22.12"
+  },
+  "scripts": {
+    "build": "esbuild src/main.ts --bundle --packages=external --platform=node --format=esm --target=node22 --outfile=dist/bot.mjs",
+    "start": "npm run build && electron .",
+    "test": "tsx --test test/*.test.ts",
+    "typecheck": "tsc --noEmit",
+    "dist": "npm run build && electron-builder --win --publish never"
+  },
+  "dependencies": {
+    "@discordjs/voice": "0.19.2",
+    "@snazzah/davey": "^0.1.9",
+    "discord.js": "^14.28.1",
+    "opusscript": "^0.0.8",
+    "ws": "^8.23.4"
+  },
+  "devDependencies": {
+    "@types/node": "^22.20.8",
+    "@types/ws": "^8.18.2",
+    "electron": "^45.8.2",
+    "electron-builder": "^26.18.0",
+    "esbuild": "^0.28.2",
+    "tsx": "^4.23.16",
+    "typescript": "^7.1.2"
+  },
+  "main": "app/main.cjs",
+  "author": "Dani",
+  "build": {
+    "appId": "se.akochat.app",
+    "productName": "AkoChat",
+    "files": [
+      "app/**",
+      "dist/bot.mjs",
+      "package.json"
+    ],
+    "directories": {
+      "output": "release"
+    },
+    "electronLanguages": [
+      "sv",
+      "en-US"
+    ],
+    "win": {
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "icon": "build/icon.png"
+    },
+    "nsis": {
+      "artifactName": "AkoChat-Setup.${ext}",
+      "oneClick": true,
+      "perMachine": false
+    }
+  }
+}

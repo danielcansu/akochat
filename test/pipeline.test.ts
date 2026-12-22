@@ -1,0 +1,192 @@
+import assert from 'node:assert/strict';
+import { createCipheriv, randomBytes } from 'node:crypto';
+import { once } from 'node:events';
+import type { AddressInfo } from 'node:net';
+import { after, test } from 'node:test';
+import { type VoiceConnection, VoiceReceiver } from '@discordjs/voice';
+import OpusScript from 'opusscript';
+import { type WebSocket, WebSocketServer } from 'ws';
+import { type DaveSession, patchSession } from '../src/dave.ts';
+import { Listener } from '../src/listener.ts';
+import { SonioxEngine } from '../src/soniox.ts';
+import type { Caption } from '../src/speaker.ts';
+
+/** Låtsas vara Soniox: svarar med antalet mottagna ljudbyte som "ord". */
+async function fakeSoniox(onSocket?: (socket: WebSocket) => void) {
+  const server = new WebSocketServer({ port: 0 });
+  const seen: { auth?: string; config?: Record<string, unknown>; audio: Buffer[]; finalized: number }[] = [];
+  server.on('connection', (socket, request) => {
+    const record: (typeof seen)[number] = { auth: request.headers.authorization, audio: [], finalized: 0 };
+    seen.push(record);
+    onSocket?.(socket);
+    socket.on('message', (data, isBinary) => {
+      if (isBinary) {
+        record.audio.push(data as Buffer);
+        socket.send(JSON.stringify({ tokens: [{ text: 'hej', is_final: false }] }));
+        return;
+      }
+      const message = JSON.parse(data.toString());
+      if (message.model) record.config = message;
+      if (message.type === 'finalize') {
+        record.finalized++;
+        socket.send(JSON.stringify({ tokens: [{ text: 'Hej ', is_final: true }, { text: 'gänget', is_final: true }, { text: '<fin>', is_final: true }] }));
+      }
+    });
+  });
+  await once(server, 'listening');
+  after(() => {
+    for (const socket of server.clients) socket.terminate();
+    server.close();
+  });
+  return { url: `ws://127.0.0.1:${(server.address() as AddressInfo).port}`, seen };
+}
+
+function fakeDave(decrypt: (userId: string, packet: Buffer) => Buffer): DaveSession {
+  return {
+    session: { ready: true, decrypt: (userId, _type, packet) => decrypt(userId, packet) },
+    protocolVersion: 1,
+    lastTransitionId: 0,
+    reinitializing: false,
+    pendingTransitions: new Map(),
+    recoverFromInvalidTransition() {},
+    decrypt: () => null,
+  };
+}
+
+/** Den riktiga VoiceReceiver från @discordjs/voice, matad med egna krypterade RTP-paket. */
+function fakeDiscord(dave: DaveSession) {
+  const key = randomBytes(32);
+  const connection = { state: { status: 'ready', networking: { state: { code: 4, dave } } } } as unknown as VoiceConnection;
+  const receiver = new VoiceReceiver(connection);
+  Object.assign(connection, { receiver });
+  receiver.connectionData = { encryptionMode: 'aead_aes256_gcm_rtpsize', nonceBuffer: Buffer.alloc(12), secretKey: key };
+  let sequence = 0;
+  const send = (ssrc: number, payload: Buffer) => {
+    const header = Buffer.alloc(12);
+    header[0] = 0x80;
+    header[1] = 0x78;
+    header.writeUInt16BE(++sequence, 2);
+    header.writeUInt32BE(ssrc, 8);
+    const counter = Buffer.alloc(4);
+    counter.writeUInt32BE(sequence);
+    const cipher = createCipheriv('aes-256-gcm', key, Buffer.concat([counter, Buffer.alloc(8)]));
+    cipher.setAAD(header);
+    receiver.onUdpMessage(Buffer.concat([header, cipher.update(payload), cipher.final(), cipher.getAuthTag(), counter]));
+  };
+  return { connection, receiver, send };
+}
+
+const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+
+function tone(): Buffer {
+  const pcm = Buffer.alloc(960 * 4);
+  for (let i = 0; i < 960; i++) {
+    const value = Math.round(8000 * Math.sin((2 * Math.PI * 440 * i) / 48000));
+    pcm.writeInt16LE(value, i * 4);
+    pcm.writeInt16LE(value, i * 4 + 2);
+  }
+  return pcm;
+}
+
+test('två personer blir två separata, namngivna repliker', async () => {
+  const soniox = await fakeSoniox();
+  // Ett oläsbart paket mitt i får inte stoppa ljudet.
+  let count = 0;
+  const { connection, receiver, send } = fakeDiscord(
+    fakeDave((_user, packet) => {
+      if (++count === 5) throw new Error('DecryptionFailed(NoValidCryptorFound)');
+      return packet;
+    }),
+  );
+  receiver.ssrcMap.update({ userId: 'a', audioSSRC: 1 });
+  receiver.ssrcMap.update({ userId: 'b', audioSSRC: 2 });
+  receiver.ssrcMap.update({ userId: 'bot', audioSSRC: 3 });
+
+  const captions: Caption[] = [];
+  const names: Record<string, string | undefined> = { a: 'Ako', b: 'Ninib', bot: undefined };
+  const listener = new Listener({
+    connection,
+    engine: new SonioxEngine({ apiKey: 'nyckel', url: soniox.url, languages: ['sv', 'en'] }),
+    nameOf: async (id) => names[id],
+    onCaption: (caption) => captions.push(caption),
+    onError: (error) => assert.fail(error.message),
+  });
+
+  const encoder = new OpusScript(48000, 2);
+  for (let i = 0; i < 25; i++) {
+    const packet = encoder.encode(tone(), 960);
+    for (const ssrc of [1, 2, 3]) send(ssrc, packet);
+    await wait(20);
+  }
+  await wait(1300);
+
+  const finals = captions.filter((caption) => caption.final);
+  assert.deepEqual(finals.map((caption) => `${caption.name}: ${caption.text}`).sort(), ['Ako: Hej gänget', 'Ninib: Hej gänget']);
+  assert.ok(captions.some((caption) => !caption.final && caption.text === 'hej'), 'preliminär text visas');
+  assert.equal(soniox.seen.length, 2, 'boten får ingen egen ström');
+  for (const stream of soniox.seen) {
+    assert.equal(stream.auth, 'Bearer nyckel');
+    assert.equal(stream.config?.sample_rate, 16000);
+    assert.equal(stream.finalized, 1);
+    // 25 paket à 20 ms är 16 000 byte, plus tystnad. Ett paket saknas för en av dem.
+    const bytes = Buffer.concat(stream.audio).length;
+    assert.ok(bytes >= 24 * 640 && bytes <= 16_000 + 9 * 3200, `${bytes} byte`);
+  }
+  assert.equal(listener.stats.failed, 1);
+
+  // Nästa replik från samma person använder samma anslutning och får ett nytt id.
+  for (let i = 0; i < 10; i++) {
+    send(1, encoder.encode(tone(), 960));
+    await wait(20);
+  }
+  await wait(1300);
+  const again = captions.filter((caption) => caption.final);
+  assert.equal(again.length, 3);
+  assert.equal(new Set(again.map((caption) => caption.id)).size, 3);
+  assert.equal(soniox.seen.length, 2);
+  listener.close();
+});
+
+test('fel nyckel ger ett begripligt fel och inga nya försök', async () => {
+  const soniox = await fakeSoniox((socket) => socket.send(JSON.stringify({ error_code: 401, error_type: 'unauthenticated', error_message: 'nope' })));
+  const { connection, receiver, send } = fakeDiscord(fakeDave((_user, packet) => packet));
+  receiver.ssrcMap.update({ userId: 'a', audioSSRC: 1 });
+  const errors: string[] = [];
+  const listener = new Listener({
+    connection,
+    engine: new SonioxEngine({ apiKey: 'fel', url: soniox.url, languages: ['sv'] }),
+    nameOf: async () => 'Ako',
+    onCaption: () => {},
+    onError: (error) => errors.push(error.message),
+  });
+  const encoder = new OpusScript(48000, 2);
+  for (let i = 0; i < 30; i++) {
+    send(1, encoder.encode(tone(), 960));
+    await wait(20);
+  }
+  assert.equal(errors.length, 1);
+  assert.match(errors[0]!, /godkänner inte nyckeln/);
+  assert.equal(soniox.seen.length, 1);
+  listener.close();
+});
+
+test('dekrypteringen släpper igenom okrypterat ljud och återhämtar sig', () => {
+  const stats = { ok: 0, unencrypted: 0, failed: 0 };
+  const packet = Buffer.from([1, 2, 3, 4]);
+  let error = 'DecryptionFailed(UnencryptedWhenPassthroughDisabled)';
+  const recovered: number[] = [];
+  const dave = fakeDave(() => {
+    throw new Error(error);
+  });
+  dave.recoverFromInvalidTransition = (id) => recovered.push(id);
+  patchSession(dave, stats);
+
+  assert.equal(dave.decrypt(packet, 'a'), packet);
+  error = 'DecryptionFailed(NoValidCryptorFound)';
+  for (let i = 0; i < 37; i++) assert.equal(dave.decrypt(packet, 'a'), null);
+  assert.deepEqual(recovered, [0], 'återhämtar sig även från transition 0');
+
+  dave.session = undefined;
+  assert.equal(dave.decrypt(Buffer.from([1, 2, 0xfa, 0xfa]), 'a'), null, 'krypterat ljud utan nycklar slängs');
+  assert.deepEqual(stats, { ok: 0, unencrypted: 1, failed: 38 });
+});

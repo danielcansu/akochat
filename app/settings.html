@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="sv">
+  <head>
+    <meta charset="utf-8" />
+    <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'" />
+    <title>AkoChat – inställningar</title>
+    <link rel="stylesheet" href="settings.css" />
+  </head>
+  <body>
+    <h1>AkoChat</h1>
+    <p id="status" role="status"></p>
+    <form id="form">
+      <label for="discord">Discord bot-token</label>
+      <input id="discord" name="DISCORD_TOKEN" type="password" autocomplete="off" spellcheck="false" />
+      <p class="help">Finns under Bot, Reset Token. <button type="button" class="link" data-open="discord">Öppna Discord Developer Portal</button></p>
+
+      <label for="soniox">Soniox API-nyckel</label>
+      <input id="soniox" name="SONIOX_API_KEY" type="password" autocomplete="off" spellcheck="false" />
+      <p class="help">Finns under Get API key. <button type="button" class="link" data-open="soniox">Öppna Soniox</button></p>
+
+      <button type="submit">Spara och anslut</button>
+      <p id="error" role="alert"></p>
+    </form>
+    <section id="ready" hidden>
+      <h2>Kom igång</h2>
+      <ol>
+        <li id="servers"></li>
+        <li>Berätta för alla i samtalet att ljudet skickas till företaget Soniox och görs om till text.</li>
+        <li>Gå in i en röstkanal och skriv <code>/textning start</code> i Discord.</li>
+      </ol>
+      <button type="button" data-open="invite">Bjud in boten till en server</button>
+    </section>
+    <p class="note">Nycklarna sparas krypterade på den här datorn. Kör AkoChat på en dator åt gången med samma bot.</p>
+    <script src="settings.js"></script>
+  </body>
+</html>
