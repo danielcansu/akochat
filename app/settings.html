@@ -10,6 +10,12 @@
     <h1>AkoChat</h1>
     <p id="status" role="status"></p>
     <form id="form">
+      <label for="words">Egna ord och namn</label>
+      <textarea id="words" name="WORDS" rows="4" spellcheck="false"></textarea>
+      <p class="help">Ett per rad: karaktärsnamn, smeknamn, platser. Vanliga WoW-ord och namnen i röstkanalen är redan med.</p>
+
+      <details id="keys" open>
+        <summary id="keys-title">Nycklar</summary>
       <label for="discord">Discord bot-token</label>
       <input id="discord" name="DISCORD_TOKEN" type="password" autocomplete="off" spellcheck="false" />
       <p class="help">Finns under Bot, Reset Token. <button type="button" class="link" data-open="discord">Öppna Discord Developer Portal</button></p>
@@ -17,10 +23,7 @@
       <label for="soniox">Soniox API-nyckel</label>
       <input id="soniox" name="SONIOX_API_KEY" type="password" autocomplete="off" spellcheck="false" />
       <p class="help">Finns under Get API key. <button type="button" class="link" data-open="soniox">Öppna Soniox</button></p>
-
-      <label for="words">Egna ord och namn</label>
-      <textarea id="words" name="WORDS" rows="4" spellcheck="false"></textarea>
-      <p class="help">Ett per rad: karaktärsnamn, smeknamn, platser. Vanliga WoW-ord och namnen i röstkanalen är redan med.</p>
+      </details>
 
       <button type="submit">Spara och anslut</button>
       <p id="error" role="alert"></p>
