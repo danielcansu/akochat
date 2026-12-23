@@ -150,7 +150,8 @@ client.on(Events.InteractionCreate, async (interaction) => {
     }
     await start(channel);
     await interaction.editReply(
-      `Textar **${channel.name}**. Ljudet från alla i röstkanalen skickas till taltjänsten ${engine.name} och görs om till text. Skriv \`/textning stopp\` för att avsluta.`,
+      // "-#" är Discords lilla text. Den ska finnas kvar: alla i samtalet ska veta att ljudet lämnar Discord.
+      `Textar **${channel.name}**. Skriv \`/textning stopp\` för att avsluta.\n-# Ljudet skickas till ${engine.name}, görs om till text och kommer tillbaka hit. ${engine.name} uppger att det inte sparas.`,
     );
   } catch (error) {
     report(error);
