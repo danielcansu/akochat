@@ -1,12 +1,12 @@
 import { entersState, joinVoiceChannel, type VoiceConnection, VoiceConnectionStatus } from '@discordjs/voice';
 import { Client, Events, GatewayIntentBits, type GuildMember, OAuth2Scopes, PermissionFlagsBits, SlashCommandBuilder, type VoiceBasedChannel } from 'discord.js';
 import { type Config, loadConfig } from './config.ts';
-import { onQuit, send } from './host.ts';
+import { onMessage, send } from './host.ts';
 import { Listener } from './listener.ts';
 import { selfTest } from './self-test.ts';
 import { SonioxEngine } from './soniox.ts';
 import { Terminal } from './terminal.ts';
-import { vocabulary } from './vocabulary.ts';
+import { corrector, vocabulary } from './vocabulary.ts';
 
 const COMMAND = new SlashCommandBuilder()
   .setName('textning')
@@ -33,7 +33,9 @@ try {
   await giveUp((error as Error).message);
   throw error;
 }
-const { debug, words } = config;
+const { debug } = config;
+let { words } = config;
+let correct = corrector(words);
 const engine = new SonioxEngine({ apiKey: config.sonioxApiKey, url: config.sonioxUrl, languages: config.languages, terms });
 const client = new Client({ intents: [GatewayIntentBits.Guilds, GatewayIntentBits.GuildVoiceStates] });
 
@@ -47,7 +49,7 @@ let session: Session | undefined;
 
 function terms(): string[] {
   const members = session?.channel.members.filter((member) => !member.user.bot).map((member) => member.displayName) ?? [];
-  return vocabulary(members, words);
+  return vocabulary(members, words.map(({ word }) => word));
 }
 
 function stop(reason: string): void {
@@ -82,7 +84,8 @@ async function start(channel: VoiceBasedChannel): Promise<void> {
       const member = await channel.guild.members.fetch(userId);
       return member.user.bot ? undefined : member.displayName;
     },
-    onCaption: (caption) => {
+    onCaption: (heard) => {
+      const caption = { ...heard, text: correct(heard.text) };
       terminal.caption(caption);
       send({ type: 'caption', caption });
     },
@@ -175,7 +178,12 @@ function quit(): void {
   stop('Avslutar.');
   void client.destroy().finally(() => process.exit(0));
 }
-onQuit(quit);
+onMessage((message) => {
+  if (message.type === 'quit') return quit();
+  words = message.words;
+  correct = corrector(words);
+  session?.listener.refresh();
+});
 for (const signal of ['SIGINT', 'SIGTERM'] as const) process.on(signal, quit);
 
 /** Avslutar för att en nyckel är fel. Väntar lite så att meddelandet hinner fram till appen. */

@@ -3,6 +3,7 @@ const { app, BrowserWindow, ipcMain, Menu, safeStorage, shell, utilityProcess } 
 const fs = require('node:fs');
 const path = require('node:path');
 const { loadKeys, saveKeys, loadWords, saveWords } = require('./keys.cjs');
+const { addCorrection, parseWords } = require('./words.cjs');
 
 const SELF_TEST = process.argv.includes('--self-test');
 const RESTART_AFTER_MS = 5_000;
@@ -51,7 +52,7 @@ function startBot() {
   const child = utilityProcess.fork(path.join(__dirname, '..', 'dist', 'bot.mjs'), [], {
     serviceName: 'AkoChat-bot',
     stdio: app.isPackaged ? 'ignore' : 'inherit',
-    env: { ...process.env, ...keys, WORDS: loadWords(), ...(SELF_TEST && { AKOCHAT_SELF_TEST: '1' }) },
+    env: { ...process.env, ...keys, WORDS: JSON.stringify(parseWords(loadWords())), ...(SELF_TEST && { AKOCHAT_SELF_TEST: '1' }) },
   });
   bot = child;
   let badKey = false;
@@ -110,13 +111,30 @@ ipcMain.handle('settings-state', () => publicState());
 ipcMain.handle('settings-save', async (_event, { WORDS, ...keys }) => {
   try {
     saveKeys(keys);
-    saveWords(WORDS);
+    updateWords(WORDS);
   } catch (error) {
     return error.message;
   }
+  // Bara nya nycklar kräver omstart. Annars skulle ett pågående samtal avbrytas.
+  if (bot && !Object.values(keys).some((key) => key.trim())) return '';
   await stopBot();
   startBot();
   return '';
+});
+/** Sparar ordlistan och låter boten använda den direkt. */
+function updateWords(text) {
+  saveWords(text);
+  bot?.postMessage({ type: 'words', words: parseWords(text) });
+  update({});
+}
+
+ipcMain.handle('correct', (_event, correction) => {
+  try {
+    updateWords(addCorrection(loadWords(), correction));
+    return '';
+  } catch (error) {
+    return `Kunde inte spara: ${error.message}`;
+  }
 });
 ipcMain.on('settings-open', (_event, name) => {
   const url = name === 'invite' ? state.inviteUrl : LINKS[name];

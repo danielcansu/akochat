@@ -1,10 +1,12 @@
+import type { WordEntry } from './vocabulary.ts';
+
 export interface Config {
   discordToken: string;
   sonioxApiKey: string;
   sonioxUrl: string;
   languages: string[];
   /** Egna ord och namn från inställningarna. */
-  words: string[];
+  words: WordEntry[];
   debug: boolean;
 }
 
@@ -18,7 +20,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     sonioxApiKey,
     sonioxUrl: env.SONIOX_URL?.trim() || 'wss://stt-rt.soniox.com/transcribe-websocket',
     languages: (env.LANGUAGES || 'sv,en').split(',').map((code) => code.trim()).filter(Boolean),
-    words: (env.WORDS ?? '').split(/[\n,]/).map((word) => word.trim()).filter(Boolean),
+    words: JSON.parse(env.WORDS || '[]') as WordEntry[],
     debug: env.DEBUG === '1',
   };
 }

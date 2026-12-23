@@ -1,4 +1,8 @@
 import type { Caption } from './speaker.ts';
+import type { WordEntry } from './vocabulary.ts';
+
+/** Det appen skickar till boten. */
+export type AppMessage = { type: 'quit' } | { type: 'words'; words: WordEntry[] };
 
 /** Det boten berättar för appen som startade den (app/main.cjs). */
 export type HostMessage =
@@ -12,7 +16,7 @@ export type HostMessage =
 
 interface ParentPort {
   postMessage(message: HostMessage): void;
-  on(event: 'message', listener: (event: { data: { type: string } }) => void): void;
+  on(event: 'message', listener: (event: { data: AppMessage }) => void): void;
 }
 
 // Finns bara när boten körs inuti Electron.
@@ -22,8 +26,6 @@ export function send(message: HostMessage): void {
   port?.postMessage(message);
 }
 
-export function onQuit(listener: () => void): void {
-  port?.on('message', ({ data }) => {
-    if (data.type === 'quit') listener();
-  });
+export function onMessage(listener: (message: AppMessage) => void): void {
+  port?.on('message', ({ data }) => listener(data));
 }

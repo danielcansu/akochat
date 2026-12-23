@@ -25,6 +25,18 @@ function follow(on) {
   if (on) toBottom();
 }
 
+/** Delar upp en färdig replik så att varje ord går att klicka på. */
+function clickable(text) {
+  return text.split(/([\p{L}\p{N}][\p{L}\p{N}'’+-]*)/u).map((part, index) => {
+    if (index % 2 === 0) return part;
+    const word = document.createElement('span');
+    word.className = 'word';
+    word.textContent = part;
+    word.title = 'Klicka för att rätta';
+    return word;
+  });
+}
+
 akochat.onCaption((caption) => {
   let row = rows.get(caption.id);
   if (!row) {
@@ -38,8 +50,10 @@ akochat.onCaption((caption) => {
     rows.set(caption.id, row);
     while (list.children.length > MAX_CAPTIONS) list.firstChild.remove();
   }
-  row.lastChild.textContent = caption.text;
-  if (caption.final) {
+  if (!caption.final) {
+    row.lastChild.textContent = caption.text;
+  } else {
+    row.lastChild.replaceChildren(...clickable(caption.text));
     row.classList.remove('live');
     rows.delete(caption.id);
   }
@@ -56,6 +70,7 @@ akochat.onState((state) => {
   document.body.classList.toggle('locked', state.locked);
   document.querySelector('.lock').title = `Låser fönstret så att musen går igenom till spelet. ${state.lockKey} låser upp igen.`;
   document.querySelector('.lock').textContent = `Lås (${state.lockKey})`;
+  if (state.locked) edit();
   if (state.locked) follow(true);
   else if (following) toBottom();
 });
@@ -80,4 +95,43 @@ grip.addEventListener('pointerdown', (down) => {
   const move = (event) => akochat.resize(start.width + event.screenX - down.screenX, start.height + event.screenY - down.screenY);
   grip.addEventListener('pointermove', move);
   grip.addEventListener('lostpointercapture', () => grip.removeEventListener('pointermove', move), { once: true });
+});
+
+const form = document.getElementById('correction');
+const right = document.getElementById('right');
+const always = document.getElementById('always');
+let editing;
+
+function edit(word) {
+  editing?.classList.remove('editing');
+  editing = word;
+  form.hidden = !word;
+  if (!word) return;
+  word.classList.add('editing');
+  document.getElementById('wrong').textContent = word.textContent;
+  document.getElementById('always-text').textContent = `Byt alltid ut "${word.textContent}"`;
+  always.checked = false;
+  right.value = word.textContent;
+  right.focus();
+  right.select();
+}
+
+list.addEventListener('click', (event) => {
+  if (event.target.classList.contains('word')) edit(event.target);
+});
+document.getElementById('cancel').addEventListener('click', () => edit());
+document.addEventListener('keydown', (event) => event.key === 'Escape' && edit());
+form.addEventListener('submit', async (event) => {
+  event.preventDefault();
+  const word = editing;
+  const corrected = right.value.trim();
+  if (!word || !corrected) return;
+  const problem = await akochat.correct(word.textContent, corrected, always.checked);
+  if (problem) {
+    status.textContent = problem;
+    return;
+  }
+  word.textContent = corrected;
+  status.textContent = `"${corrected}" är sparat i ordlistan.`;
+  edit();
 });

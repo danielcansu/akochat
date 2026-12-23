@@ -5,11 +5,13 @@ import type { AddressInfo } from 'node:net';
 import { after, test } from 'node:test';
 import { type VoiceConnection, VoiceReceiver } from '@discordjs/voice';
 import OpusScript from 'opusscript';
+// @ts-expect-error Appens egna filer är vanlig JavaScript utan typer.
+import { addCorrection, parseWords } from '../app/words.cjs';
 import { type WebSocket, WebSocketServer } from 'ws';
 import { type DaveSession, patchSession } from '../src/dave.ts';
 import { Listener } from '../src/listener.ts';
 import { SonioxEngine } from '../src/soniox.ts';
-import { vocabulary } from '../src/vocabulary.ts';
+import { corrector, vocabulary } from '../src/vocabulary.ts';
 import type { Caption } from '../src/speaker.ts';
 
 /** Låtsas vara Soniox: svarar med antalet mottagna ljudbyte som "ord". */
@@ -146,6 +148,13 @@ test('två personer blir två separata, namngivna repliker', async () => {
   assert.equal(again.length, 3);
   assert.equal(new Set(again.map((caption) => caption.id)).size, 3);
   assert.equal(soniox.seen.length, 2);
+
+  // En ändrad ordlista ger en ny ström vid nästa paus, utan att boten lämnar samtalet.
+  listener.refresh();
+  await wait(2500);
+  send(1, encoder.encode(tone(), 960));
+  await wait(200);
+  assert.equal(soniox.seen.length, 3);
   listener.close();
 });
 
@@ -199,4 +208,24 @@ test('ordlistan har namn och egna ord först, utan dubbletter och med tak', () =
   assert.equal(terms.filter((term) => term.toLowerCase() === 'raid').length, 1);
   const many = vocabulary([], Array.from({ length: 5000 }, (_, i) => `ord${i}`));
   assert.ok(many.join('').length <= 6000);
+});
+
+test('felhörda ord byts ut, men bara hela ord', () => {
+  const correct = corrector(parseWords('Karazhan\nAko = Acko, Akko\nÖrjan = örjen'));
+  assert.equal(correct('Acko, kom! AKKO? Ackos mage. Backor och ackompanjera.'), 'Ako, kom! Ako? Akos mage. Backor och ackompanjera.');
+  assert.equal(correct('Hej örjen'), 'Hej Örjan');
+  assert.equal(corrector([])('Acko'), 'Acko');
+  assert.equal(corrector([{ word: 'a$&b', wrong: ['c++'] }])('c++ ok'), 'a$&b ok');
+});
+
+test('rättningar läggs till i ordlistan', () => {
+  let text = 'Ninib, Karazhan\n';
+  text = addCorrection(text, { wrong: 'Acko', right: 'Ako', always: false });
+  assert.equal(text, 'Ninib\nKarazhan\nAko');
+  text = addCorrection(text, { wrong: 'Acko', right: 'ako', always: true });
+  text = addCorrection(text, { wrong: 'Akko', right: 'Ako', always: true });
+  assert.equal(text, 'Ninib\nKarazhan\nAko = Acko, Akko');
+  text = addCorrection(text, { wrong: 'akko', right: 'Akka', always: true });
+  assert.equal(text, 'Ninib\nKarazhan\nAko = Acko\nAkka = akko');
+  assert.equal(addCorrection(text, { wrong: 'x', right: ' = ', always: true }), text);
 });

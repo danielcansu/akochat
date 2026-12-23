@@ -32,6 +32,11 @@ export class Listener {
     receiver.speaking.on('start', (userId) => void this.join(userId));
   }
 
+  /** Ordlistan har ändrats: låt taltjänsten få den nya så snart var och en tystnar. */
+  refresh(): void {
+    for (const { speaker } of this.participants.values()) speaker.refresh();
+  }
+
   leave(userId: string): void {
     this.options.connection.receiver.subscriptions.get(userId)?.destroy();
     const participant = this.participants.get(userId);

@@ -8,7 +8,7 @@
   </head>
   <body>
     <header>
-      <span class="title">Dra här för att flytta</span>
+      <span class="title">Dra här</span>
       <button data-action="font" data-step="-2" title="Mindre text">A−</button>
       <button data-action="font" data-step="2" title="Större text">A+</button>
       <button data-action="opacity" data-step="-0.1" title="Ljusare bakgrund">◐−</button>
@@ -17,6 +17,12 @@
       <button data-action="lock" class="lock">Lås</button>
     </header>
     <main id="captions" aria-live="polite"></main>
+    <form id="correction" hidden>
+      <label for="right">Rätt ord i stället för <b id="wrong"></b></label>
+      <input id="right" autocomplete="off" spellcheck="false" />
+      <label class="always"><input id="always" type="checkbox" /> <span id="always-text"></span></label>
+      <div class="row"><button type="submit">Spara</button><button type="button" id="cancel" class="quiet">Avbryt</button></div>
+    </form>
     <button id="latest" hidden>↓ Till senaste</button>
     <footer id="status">Startar …</footer>
     <div id="grip" title="Dra för att ändra storlek"></div>

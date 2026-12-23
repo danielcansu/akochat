@@ -17,6 +17,8 @@ const SILENCE_AFTER_MS = 200;
 const FINISH_AFTER_MS = 900;
 /** Taltjänsten tar betalt så länge strömmen är öppen. */
 const CLOSE_AFTER_MS = 60_000;
+/** Ger taltjänsten tid att skicka klart den sista repliken. */
+const REFRESH_AFTER_MS = 3_000;
 const RETRY_AFTER_MS = 3_000;
 
 const SILENCE = Buffer.alloc(TICK_MS * BYTES_PER_MS);
@@ -27,6 +29,7 @@ export class Speaker {
   private lastAudioAt = 0;
   private retryAt = 0;
   private finished = true;
+  private stale = false;
   private sequence = 0;
   private startedAt = 0;
   private readonly timer: NodeJS.Timeout;
@@ -52,6 +55,11 @@ export class Speaker {
     this.stream.write(pcm);
   }
 
+  /** Byter till en ny ström vid nästa paus, utan att avbryta en pågående replik. */
+  refresh(): void {
+    this.stale = this.stream !== undefined;
+  }
+
   close(): void {
     clearInterval(this.timer);
     this.stream?.close();
@@ -65,12 +73,13 @@ export class Speaker {
       this.stream.finishUtterance();
     } else if (!this.finished && quietFor >= SILENCE_AFTER_MS) {
       this.stream.write(SILENCE);
-    } else if (quietFor >= CLOSE_AFTER_MS) {
+    } else if (quietFor >= (this.stale ? REFRESH_AFTER_MS : CLOSE_AFTER_MS)) {
       this.stream.close();
     }
   }
 
   private open(): TranscriptStream {
+    this.stale = false;
     return this.engine.open({
       onText: (text, final) => {
         if (!this.startedAt) this.startedAt = Date.now();

@@ -23,7 +23,10 @@ sparar det om man inte själv använder en tjänst som lagrar.
 3. Tryck på *Bjud in boten till en server* och välj er server.
 4. Gå in i en röstkanal och skriv `/textning start` i Discord. Avsluta med `/textning stopp`.
 
-Blir namn eller speluttryck ofta fel? Lägg till dem under *Egna ord och namn* i inställningarna.
+Blir ett ord fel? Lås upp fönstret, klicka på ordet och skriv det rätta. Då hamnar det i ordlistan, som hjälper
+taligenkänningen nästa gång. Kryssa i *Byt alltid ut* om appen alltid ska byta det felhörda ordet mot det rätta.
+Gör det bara med ord som annars aldrig används, till exempel "Acko" för "Ako". Listan går också att ändra under
+*Egna ord och namn* i inställningarna. Skriv `Ako = Acko, Akko` där för att alltid byta ut.
 
 Kör AkoChat på en dator åt gången med samma bot, annars svarar båda på kommandona. Boten textar ett samtal i taget.
 
@@ -62,7 +65,8 @@ ljudpaket som gick att läsa. Många oläsbara betyder att Discords kryptering s
 |---|---|
 | `app/main.cjs` | Startar appen, inställningarna och boten |
 | `app/overlay-window.cjs` | Fönstret ovanpå spelet |
-| `app/keys.cjs` | Sparar nycklarna krypterat |
+| `app/keys.cjs` | Sparar nycklarna krypterat och ordlistan |
+| `app/words.cjs` | Läser ordlistan och lägger till rättningar |
 | `src/main.ts` | Boten: inloggning, kommandon och röstanslutning |
 | `src/listener.ts` | En ljudström per person från Discord |
 | `src/dave.ts` | Går runt kända fel i hur biblioteket läser krypterat ljud |
