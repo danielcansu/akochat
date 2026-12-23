@@ -9,6 +9,7 @@ import { type WebSocket, WebSocketServer } from 'ws';
 import { type DaveSession, patchSession } from '../src/dave.ts';
 import { Listener } from '../src/listener.ts';
 import { SonioxEngine } from '../src/soniox.ts';
+import { vocabulary } from '../src/vocabulary.ts';
 import type { Caption } from '../src/speaker.ts';
 
 /** Låtsas vara Soniox: svarar med antalet mottagna ljudbyte som "ord". */
@@ -106,7 +107,7 @@ test('två personer blir två separata, namngivna repliker', async () => {
   const names: Record<string, string | undefined> = { a: 'Ako', b: 'Ninib', bot: undefined };
   const listener = new Listener({
     connection,
-    engine: new SonioxEngine({ apiKey: 'nyckel', url: soniox.url, languages: ['sv', 'en'] }),
+    engine: new SonioxEngine({ apiKey: 'nyckel', url: soniox.url, languages: ['sv', 'en'], terms: () => ['Ako'] }),
     nameOf: async (id) => names[id],
     onCaption: (caption) => captions.push(caption),
     onError: (error) => assert.fail(error.message),
@@ -127,6 +128,7 @@ test('två personer blir två separata, namngivna repliker', async () => {
   for (const stream of soniox.seen) {
     assert.equal(stream.auth, 'Bearer nyckel');
     assert.equal(stream.config?.sample_rate, 16000);
+    assert.deepEqual((stream.config?.context as { terms: string[] }).terms, ['Ako']);
     assert.equal(stream.finalized, 1);
     // 25 paket à 20 ms är 16 000 byte, plus tystnad. Ett paket saknas för en av dem.
     const bytes = Buffer.concat(stream.audio).length;
@@ -189,4 +191,12 @@ test('dekrypteringen släpper igenom okrypterat ljud och återhämtar sig', () =
   dave.session = undefined;
   assert.equal(dave.decrypt(Buffer.from([1, 2, 0xfa, 0xfa]), 'a'), null, 'krypterat ljud utan nycklar slängs');
   assert.deepEqual(stats, { ok: 0, unencrypted: 1, failed: 38 });
+});
+
+test('ordlistan har namn och egna ord först, utan dubbletter och med tak', () => {
+  const terms = vocabulary(['Ako', 'ako'], [' Ninib ', '', 'Raid']);
+  assert.deepEqual(terms.slice(0, 3), ['Ako', 'Ninib', 'Raid']);
+  assert.equal(terms.filter((term) => term.toLowerCase() === 'raid').length, 1);
+  const many = vocabulary([], Array.from({ length: 5000 }, (_, i) => `ord${i}`));
+  assert.ok(many.join('').length <= 6000);
 });

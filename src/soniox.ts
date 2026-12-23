@@ -18,6 +18,8 @@ export interface SonioxOptions {
   apiKey: string;
   url: string;
   languages: string[];
+  /** Ord som ska kännas igen. Hämtas varje gång en ström öppnas, så att listan är aktuell. */
+  terms?: () => string[];
 }
 
 interface SonioxMessage {
@@ -67,6 +69,13 @@ class SonioxStream implements TranscriptStream {
           num_channels: 1,
           language_hints: options.languages,
           enable_endpoint_detection: true,
+          context: {
+            general: [
+              { key: 'domain', value: 'World of Warcraft' },
+              { key: 'topic', value: 'Vänner pratar i Discord medan de spelar' },
+            ],
+            terms: options.terms?.() ?? [],
+          },
         }),
       );
       for (const item of this.pending) this.ws.send(item);

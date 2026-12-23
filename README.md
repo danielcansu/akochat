@@ -23,6 +23,8 @@ sparar det om man inte själv använder en tjänst som lagrar.
 3. Tryck på *Bjud in boten till en server* och välj er server.
 4. Gå in i en röstkanal och skriv `/textning start` i Discord. Avsluta med `/textning stopp`.
 
+Blir namn eller speluttryck ofta fel? Lägg till dem under *Egna ord och namn* i inställningarna.
+
 Kör AkoChat på en dator åt gången med samma bot, annars svarar båda på kommandona. Boten textar ett samtal i taget.
 
 ## Fönstret ovanpå WoW
@@ -64,6 +66,7 @@ ljudpaket som gick att läsa. Många oläsbara betyder att Discords kryptering s
 | `src/main.ts` | Boten: inloggning, kommandon och röstanslutning |
 | `src/listener.ts` | En ljudström per person från Discord |
 | `src/dave.ts` | Går runt kända fel i hur biblioteket läser krypterat ljud |
+| `src/vocabulary.ts` | WoW-ord och namn som hjälper taligenkänningen |
 | `src/speaker.ts` | Delar upp en persons ljud i repliker (`Caption`) |
 | `src/engine.ts`, `src/soniox.ts` | Gränssnittet mot en taltjänst, och Soniox |
 

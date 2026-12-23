@@ -2,7 +2,7 @@
 const { app, BrowserWindow, ipcMain, Menu, safeStorage, shell, utilityProcess } = require('electron');
 const fs = require('node:fs');
 const path = require('node:path');
-const { loadKeys, saveKeys } = require('./keys.cjs');
+const { loadKeys, saveKeys, loadWords, saveWords } = require('./keys.cjs');
 
 const SELF_TEST = process.argv.includes('--self-test');
 const RESTART_AFTER_MS = 5_000;
@@ -36,7 +36,7 @@ function update(changes) {
 
 function publicState() {
   const keys = loadKeys();
-  return { ...state, saved: { DISCORD_TOKEN: Boolean(keys.DISCORD_TOKEN), SONIOX_API_KEY: Boolean(keys.SONIOX_API_KEY) } };
+  return { ...state, words: loadWords(), saved: { DISCORD_TOKEN: Boolean(keys.DISCORD_TOKEN), SONIOX_API_KEY: Boolean(keys.SONIOX_API_KEY) } };
 }
 
 function startBot() {
@@ -51,7 +51,7 @@ function startBot() {
   const child = utilityProcess.fork(path.join(__dirname, '..', 'dist', 'bot.mjs'), [], {
     serviceName: 'AkoChat-bot',
     stdio: app.isPackaged ? 'ignore' : 'inherit',
-    env: { ...process.env, ...keys, ...(SELF_TEST && { AKOCHAT_SELF_TEST: '1' }) },
+    env: { ...process.env, ...keys, WORDS: loadWords(), ...(SELF_TEST && { AKOCHAT_SELF_TEST: '1' }) },
   });
   bot = child;
   let badKey = false;
@@ -95,7 +95,7 @@ function openSettings() {
   }
   settingsWindow = new BrowserWindow({
     width: 560,
-    height: 700,
+    height: 860,
     title: 'AkoChat – inställningar',
     icon: path.join(__dirname, 'icon.png'),
     backgroundColor: '#151922',
@@ -107,9 +107,10 @@ function openSettings() {
 }
 
 ipcMain.handle('settings-state', () => publicState());
-ipcMain.handle('settings-save', async (_event, keys) => {
+ipcMain.handle('settings-save', async (_event, { WORDS, ...keys }) => {
   try {
     saveKeys(keys);
+    saveWords(WORDS);
   } catch (error) {
     return error.message;
   }

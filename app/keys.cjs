@@ -39,4 +39,19 @@ function saveKeys(changes) {
   fs.writeFileSync(file(), JSON.stringify(stored));
 }
 
-module.exports = { loadKeys, saveKeys };
+const wordsFile = () => path.join(app.getPath('userData'), 'words.txt');
+
+function loadWords() {
+  try {
+    return fs.readFileSync(wordsFile(), 'utf8');
+  } catch {
+    return '';
+  }
+}
+
+function saveWords(words) {
+  fs.mkdirSync(path.dirname(wordsFile()), { recursive: true });
+  fs.writeFileSync(wordsFile(), words);
+}
+
+module.exports = { loadKeys, saveKeys, loadWords, saveWords };

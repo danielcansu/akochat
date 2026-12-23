@@ -6,6 +6,7 @@ import { Listener } from './listener.ts';
 import { selfTest } from './self-test.ts';
 import { SonioxEngine } from './soniox.ts';
 import { Terminal } from './terminal.ts';
+import { vocabulary } from './vocabulary.ts';
 
 const COMMAND = new SlashCommandBuilder()
   .setName('textning')
@@ -32,8 +33,8 @@ try {
   await giveUp((error as Error).message);
   throw error;
 }
-const { debug } = config;
-const engine = new SonioxEngine({ apiKey: config.sonioxApiKey, url: config.sonioxUrl, languages: config.languages });
+const { debug, words } = config;
+const engine = new SonioxEngine({ apiKey: config.sonioxApiKey, url: config.sonioxUrl, languages: config.languages, terms });
 const client = new Client({ intents: [GatewayIntentBits.Guilds, GatewayIntentBits.GuildVoiceStates] });
 
 interface Session {
@@ -43,6 +44,11 @@ interface Session {
 }
 /** Boten textar ett samtal i taget. */
 let session: Session | undefined;
+
+function terms(): string[] {
+  const members = session?.channel.members.filter((member) => !member.user.bot).map((member) => member.displayName) ?? [];
+  return vocabulary(members, words);
+}
 
 function stop(reason: string): void {
   if (!session) return;

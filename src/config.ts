@@ -3,6 +3,8 @@ export interface Config {
   sonioxApiKey: string;
   sonioxUrl: string;
   languages: string[];
+  /** Egna ord och namn från inställningarna. */
+  words: string[];
   debug: boolean;
 }
 
@@ -16,6 +18,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     sonioxApiKey,
     sonioxUrl: env.SONIOX_URL?.trim() || 'wss://stt-rt.soniox.com/transcribe-websocket',
     languages: (env.LANGUAGES || 'sv,en').split(',').map((code) => code.trim()).filter(Boolean),
+    words: (env.WORDS ?? '').split(/[\n,]/).map((word) => word.trim()).filter(Boolean),
     debug: env.DEBUG === '1',
   };
 }
