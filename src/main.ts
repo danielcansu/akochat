@@ -126,7 +126,7 @@ client.once(Events.ClientReady, async (ready) => {
     scopes: [OAuth2Scopes.Bot, OAuth2Scopes.ApplicationsCommands],
     permissions: [PermissionFlagsBits.ViewChannel, PermissionFlagsBits.Connect],
   });
-  send({ type: 'ready', inviteUrl, servers: ready.guilds.cache.size });
+  send({ type: 'ready', inviteUrl });
   terminal.log(`Bjud in boten till en server: ${inviteUrl}`);
   terminal.log(`${ready.user.tag} är igång. Gå in i en röstkanal och skriv /textning start i Discord.`);
 });

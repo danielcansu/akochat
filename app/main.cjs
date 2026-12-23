@@ -26,7 +26,7 @@ let settingsWindow;
 let restartTimer;
 let quitting = false;
 /** Det som visas i inställningarna. */
-const state = { status: 'Startar …', error: '', inviteUrl: '', servers: 0 };
+const state = { status: 'Startar …', error: '', inviteUrl: '' };
 
 function update(changes) {
   Object.assign(state, changes);
@@ -58,7 +58,7 @@ function startBot() {
   child.on('message', (message) => {
     if (message.type === 'caption') overlay.send(message);
     else if (message.type === 'status') update({ status: message.text });
-    else if (message.type === 'ready') update({ inviteUrl: message.inviteUrl, servers: message.servers });
+    else if (message.type === 'ready') update({ inviteUrl: message.inviteUrl });
     else if (message.type === 'self-test') void finishSelfTest(message);
     else if (message.type === 'bad-key') {
       badKey = true;

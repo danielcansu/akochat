@@ -16,6 +16,6 @@ summary { margin-bottom: 10px; font-weight: 600; cursor: pointer; }
 .link { padding: 0; font-weight: 400; color: #8db8ff; background: none; text-decoration: underline; }
 .link:hover { color: #b5d0ff; background: none; }
 #error { min-height: 1.5em; margin: 8px 0 0; color: #ff9c9c; }
-ol { margin: 0 0 14px; padding-left: 20px; }
+#ready p { margin: 0 0 14px; }
 code { padding: 1px 5px; background: #0d1017; border-radius: 4px; }
-.note { margin: 24px 0 0; font-size: 13px; color: #aeb8cc; }
+.note { margin: 14px 0 0; font-size: 13px; color: #aeb8cc; }

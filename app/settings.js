@@ -21,8 +21,6 @@ function show(state) {
   else if (firstTime) keys.open = false;
   firstTime = false;
   document.getElementById('ready').hidden = !state.inviteUrl;
-  document.getElementById('servers').textContent =
-    state.servers > 0 ? `Boten är med i ${state.servers} ${state.servers === 1 ? 'server' : 'servrar'}.` : 'Bjud in boten till er Discord-server.';
 }
 
 form.addEventListener('submit', async (event) => {

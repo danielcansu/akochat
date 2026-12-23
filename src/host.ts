@@ -5,7 +5,7 @@ export type HostMessage =
   | { type: 'caption'; caption: Caption }
   | { type: 'status'; text: string }
   /** Inloggad. Länken bjuder in boten till en server. */
-  | { type: 'ready'; inviteUrl: string; servers: number }
+  | { type: 'ready'; inviteUrl: string }
   /** En nyckel saknas eller godkänns inte, så det är ingen idé att starta om. */
   | { type: 'bad-key'; text: string }
   | { type: 'self-test'; ok: boolean; text: string };
