@@ -6,35 +6,48 @@ const path = require('node:path');
 const NAMES = ['DISCORD_TOKEN', 'SONIOX_API_KEY'];
 const file = () => path.join(app.getPath('userData'), 'keys.json');
 
-function loadKeys() {
-  let stored = {};
+/** Nycklarna i klartext, bara i minnet. */
+const keys = {};
+
+function readStored() {
   try {
-    stored = JSON.parse(fs.readFileSync(file(), 'utf8'));
+    return JSON.parse(fs.readFileSync(file(), 'utf8'));
   } catch {
-    // Inget sparat än.
+    return {}; // Inget sparat än.
   }
-  const keys = {};
+}
+
+/** .env används bara när man kör från källkoden, och går då före. */
+const fromEnv = (name) => (app.isPackaged ? undefined : process.env[name]);
+
+/** Anropas en gång när appen startar. Därefter finns nycklarna i getKeys(). */
+async function loadKeys() {
+  const stored = readStored();
   for (const name of NAMES) {
-    // .env används bara när man kör från källkoden, och går då före.
-    if (!app.isPackaged && process.env[name]) keys[name] = process.env[name];
+    if (fromEnv(name)) keys[name] = fromEnv(name);
     else if (stored[name]) {
       try {
-        keys[name] = safeStorage.decryptString(Buffer.from(stored[name], 'base64'));
+        keys[name] = (await safeStorage.decryptStringAsync(Buffer.from(stored[name], 'base64'))).result;
       } catch {
         // Filen kommer från en annan dator eller användare. Då får nyckeln skrivas in igen.
       }
     }
   }
-  return keys;
 }
 
+const getKeys = () => keys;
+
 /** Tomma fält lämnar den sparade nyckeln orörd. */
-function saveKeys(changes) {
-  if (!safeStorage.isEncryptionAvailable()) throw new Error('Datorn kan inte spara nycklarna krypterat.');
-  const keys = { ...loadKeys() };
-  for (const name of NAMES) if (changes[name]?.trim()) keys[name] = changes[name].trim();
-  const stored = {};
-  for (const name of NAMES) if (keys[name]) stored[name] = safeStorage.encryptString(keys[name]).toString('base64');
+async function saveKeys(changes) {
+  const changed = NAMES.filter((name) => changes[name]?.trim());
+  if (changed.length === 0) return;
+  if (!(await safeStorage.isAsyncEncryptionAvailable())) throw new Error('Datorn kan inte spara nycklarna krypterat.');
+  const stored = readStored();
+  for (const name of changed) {
+    const key = changes[name].trim();
+    stored[name] = (await safeStorage.encryptStringAsync(key)).toString('base64');
+    keys[name] = fromEnv(name) ?? key;
+  }
   fs.mkdirSync(path.dirname(file()), { recursive: true });
   fs.writeFileSync(file(), JSON.stringify(stored));
 }
@@ -54,4 +67,4 @@ function saveWords(words) {
   fs.writeFileSync(wordsFile(), words);
 }
 
-module.exports = { loadKeys, saveKeys, loadWords, saveWords };
+module.exports = { getKeys, loadKeys, saveKeys, loadWords, saveWords };

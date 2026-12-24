@@ -2,7 +2,7 @@
 const { app, BrowserWindow, ipcMain, Menu, safeStorage, shell, utilityProcess } = require('electron');
 const fs = require('node:fs');
 const path = require('node:path');
-const { loadKeys, saveKeys, loadWords, saveWords } = require('./keys.cjs');
+const { getKeys, loadKeys, saveKeys, loadWords, saveWords } = require('./keys.cjs');
 const { addCorrection, parseWords } = require('./words.cjs');
 
 const SELF_TEST = process.argv.includes('--self-test');
@@ -36,13 +36,13 @@ function update(changes) {
 }
 
 function publicState() {
-  const keys = loadKeys();
+  const keys = getKeys();
   return { ...state, look: overlay.getLook(), words: loadWords(), saved: { DISCORD_TOKEN: Boolean(keys.DISCORD_TOKEN), SONIOX_API_KEY: Boolean(keys.SONIOX_API_KEY) } };
 }
 
 function startBot() {
   clearTimeout(restartTimer);
-  const keys = loadKeys();
+  const keys = getKeys();
   if (!SELF_TEST && (!keys.DISCORD_TOKEN || !keys.SONIOX_API_KEY)) {
     update({ status: 'Fyll i nycklarna under Inställningar.' });
     openSettings();
@@ -111,7 +111,7 @@ function openSettings() {
 ipcMain.handle('settings-state', () => publicState());
 ipcMain.handle('settings-save', async (_event, { WORDS, ...keys }) => {
   try {
-    saveKeys(keys);
+    await saveKeys(keys);
     updateWords(WORDS);
   } catch (error) {
     return error.message;
@@ -148,8 +148,11 @@ async function finishSelfTest(result) {
   if (quitting) return;
   quitting = true;
   if (result.ok && process.platform === 'win32') {
-    const stored = safeStorage.isEncryptionAvailable() && safeStorage.decryptString(safeStorage.encryptString('åäö'));
-    if (stored !== 'åäö') result = { ok: false, text: 'Nycklar kan inte sparas krypterat.' };
+    const works = await safeStorage
+      .encryptStringAsync('åäö')
+      .then((encrypted) => safeStorage.decryptStringAsync(encrypted))
+      .then(({ result: decrypted }) => decrypted === 'åäö', () => false);
+    if (!works) result = { ok: false, text: 'Nycklar kan inte sparas krypterat.' };
   }
   const directory = app.getPath('userData');
   fs.mkdirSync(directory, { recursive: true });
@@ -176,7 +179,8 @@ if (!app.requestSingleInstanceLock()) {
     event.preventDefault();
     void stopBot().finally(() => app.quit());
   });
-  app.whenReady().then(() => {
+  app.whenReady().then(async () => {
+    await loadKeys();
     Menu.setApplicationMenu(null);
     overlay = require('./overlay-window.cjs');
     overlay.createOverlay({ openSettings });
