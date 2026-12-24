@@ -2,7 +2,7 @@ import { EndBehaviorType, type VoiceConnection } from '@discordjs/voice';
 import OpusScript from 'opusscript';
 import { type AudioStats, hardenReceiver } from './dave.ts';
 import { type EngineError, SAMPLE_RATE, type SpeechEngine } from './engine.ts';
-import { type Caption, Speaker } from './speaker.ts';
+import { type Caption, Speaker, type Speaking } from './speaker.ts';
 
 export interface ListenerOptions {
   connection: VoiceConnection;
@@ -11,6 +11,7 @@ export interface ListenerOptions {
   nameOf(userId: string): Promise<string | undefined>;
   onCaption(caption: Caption): void;
   onError(error: EngineError): void;
+  onSpeaking(speaking: Speaking): void;
 }
 
 interface Participant {
@@ -68,7 +69,8 @@ export class Listener {
     }
     if (this.closed || audio.destroyed) return;
 
-    const speaker = new Speaker(userId, name, this.options.engine, this.options.onCaption, this.options.onError);
+    const { engine, onCaption, onError, onSpeaking } = this.options;
+    const speaker = new Speaker(userId, name, engine, onCaption, onError, onSpeaking);
     // Opus kan avkodas direkt till det format taligenkänningen vill ha.
     const decoder = new OpusScript(SAMPLE_RATE as 16000, 1);
     this.participants.set(userId, { speaker, decoder });

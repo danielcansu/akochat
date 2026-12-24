@@ -1,4 +1,4 @@
-import type { Caption } from './speaker.ts';
+import type { Caption, Speaking } from './speaker.ts';
 import type { WordEntry } from './vocabulary.ts';
 
 /** Det appen skickar till boten. */
@@ -7,6 +7,7 @@ export type AppMessage = { type: 'quit' } | { type: 'words'; words: WordEntry[] 
 /** Det boten berättar för appen som startade den (app/main.cjs). */
 export type HostMessage =
   | { type: 'caption'; caption: Caption }
+  | { type: 'speaking'; speaking: Speaking }
   | { type: 'status'; text: string }
   /** Inloggad. Länken bjuder in boten till en server. */
   | { type: 'ready'; inviteUrl: string }

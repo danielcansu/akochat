@@ -6,7 +6,7 @@ const path = require('node:path');
 const LOCK_KEY = 'Ctrl+Shift+F8';
 const HIDE_KEY = 'Ctrl+Shift+F9';
 const MIN = { width: 260, height: 120 };
-const DEFAULTS = { bounds: null, fontSize: 20, opacity: 0.55, locked: false };
+const DEFAULTS = { bounds: null, fontSize: 20, opacity: 0.55, locked: false, fade: true };
 
 const settingsFile = path.join(app.getPath('userData'), 'overlay.json');
 const settings = { ...DEFAULTS, ...readSettings() };
@@ -47,7 +47,7 @@ function startBounds() {
 }
 
 function sendState() {
-  window.webContents.send('state', { fontSize: settings.fontSize, opacity: settings.opacity, locked: settings.locked, lockKey: LOCK_KEY, hideKey: HIDE_KEY });
+  window.webContents.send('state', { fontSize: settings.fontSize, opacity: settings.opacity, locked: settings.locked, fade: settings.fade, lockKey: LOCK_KEY, hideKey: HIDE_KEY });
 }
 
 /** Låst: musen går rakt igenom till spelet. Upplåst: fönstret kan flyttas och ändras. */
@@ -73,6 +73,16 @@ function updateTray() {
     Menu.buildFromTemplate([
       { label: settings.locked ? `Lås upp (${LOCK_KEY})` : `Lås (${LOCK_KEY})`, click: () => setLocked(!settings.locked) },
       { label: window.isVisible() ? `Dölj (${HIDE_KEY})` : `Visa (${HIDE_KEY})`, click: toggleVisible },
+      {
+        label: 'Tona bort när det är tyst',
+        type: 'checkbox',
+        checked: settings.fade,
+        click: (item) => {
+          settings.fade = item.checked;
+          sendState();
+          save();
+        },
+      },
       { label: 'Inställningar …', click: () => openSettings() },
       { type: 'separator' },
       { label: 'Avsluta AkoChat', click: () => app.quit() },

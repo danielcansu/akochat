@@ -40,12 +40,17 @@ main::-webkit-scrollbar { width: 10px; }
 main::-webkit-scrollbar-thumb { background: #ffffff55; border-radius: 5px; }
 /* Skuggan håller texten läsbar även mot en ljus spelvärld. */
 main, footer { text-shadow: 0 0 3px #000, 0 1px 2px #000, 0 0 6px #000; }
-.caption { margin: 0 0 4px; overflow-wrap: anywhere; }
-.caption b { font-weight: 700; margin-right: 0.35em; }
+.caption { margin: 6px 0 0; padding-left: 9px; border-left: 3px solid var(--color); overflow-wrap: anywhere; }
+.caption.same { margin-top: 0; padding-top: 2px; }
+.caption.same b { display: none; }
+.caption b { color: var(--color); font-weight: 700; margin-right: 0.35em; }
 .caption.live span { opacity: 0.8; }
 #latest { position: absolute; right: 20px; bottom: 36px; font-size: 13px; background: #2f6fde; }
-footer { padding: 2px 12px 6px; font-size: 13px; color: #d5dbe8; }
-footer:empty { display: none; }
+footer { display: flex; gap: 14px; align-items: baseline; min-height: 28px; padding: 2px 26px 6px 12px; font-size: 13px; color: #d5dbe8; }
+#speaking { display: flex; flex-wrap: wrap; gap: 2px 14px; font-size: 16px; }
+#speaking b { color: var(--color); }
+#speaking b::before { content: "●"; margin-right: 5px; }
+#speaking:not(:empty) + #status { display: none; }
 #grip {
   position: absolute; right: 0; bottom: 0; width: 22px; height: 22px; cursor: nwse-resize;
   background: linear-gradient(135deg, transparent 50%, #8fa0c8 50%);
@@ -66,3 +71,7 @@ body:not(.locked) .word:hover, .word.editing { background: #2f6fde; }
 .always { color: #d5dbe8; }
 .row { display: flex; gap: 8px; margin-top: 10px; }
 #correction [type=submit] { background: #2f6fde; }
+body:not(.locked) .caption b { cursor: pointer; }
+body { transition: opacity 0.2s; }
+/* Bara när fönstret är låst: i upplåst läge håller någon på med det. */
+body.locked.quiet { opacity: 0.12; transition: opacity 1.5s; }

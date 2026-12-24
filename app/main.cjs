@@ -57,7 +57,7 @@ function startBot() {
   bot = child;
   let badKey = false;
   child.on('message', (message) => {
-    if (message.type === 'caption') overlay.send(message);
+    if (message.type === 'caption' || message.type === 'speaking') overlay.send(message);
     else if (message.type === 'status') update({ status: message.text });
     else if (message.type === 'ready') update({ inviteUrl: message.inviteUrl });
     else if (message.type === 'self-test') void finishSelfTest(message);
@@ -70,6 +70,7 @@ function startBot() {
   child.on('exit', () => {
     if (bot !== child) return;
     bot = undefined;
+    overlay.send({ type: 'silence' });
     if (quitting || badKey) return;
     if (SELF_TEST) void finishSelfTest({ ok: false, text: 'Boten avslutades i förtid.' });
     update({ status: 'Ingen kontakt med Discord. Försöker igen …', inviteUrl: '' });

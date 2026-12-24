@@ -89,6 +89,7 @@ async function start(channel: VoiceBasedChannel): Promise<void> {
       terminal.caption(caption);
       send({ type: 'caption', caption });
     },
+    onSpeaking: (speaking) => send({ type: 'speaking', speaking }),
     onError: (error) => {
       if (error.message !== lastError) {
         terminal.log(`⚠ ${error.message}`);

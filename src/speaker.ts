@@ -11,9 +11,18 @@ export interface Caption {
   startedAt: number;
 }
 
+/** Någon började eller slutade prata. Kommer direkt, innan taltjänsten har hunnit svara. */
+export interface Speaking {
+  userId: string;
+  name: string;
+  on: boolean;
+}
+
 const TICK_MS = 100;
 /** Discord skickar inget ljud vid tystnad, så vi fyller ut med tystnad själva. */
 const SILENCE_AFTER_MS = 200;
+/** Lagom långt för att namnet inte ska blinka mellan orden. */
+const NOT_SPEAKING_AFTER_MS = 600;
 const FINISH_AFTER_MS = 900;
 /** Taltjänsten tar betalt så länge strömmen är öppen. */
 const CLOSE_AFTER_MS = 60_000;
@@ -30,6 +39,7 @@ export class Speaker {
   private retryAt = 0;
   private finished = true;
   private stale = false;
+  private speaking = false;
   private sequence = 0;
   private startedAt = 0;
   private readonly timer: NodeJS.Timeout;
@@ -40,6 +50,7 @@ export class Speaker {
     private readonly engine: SpeechEngine,
     private readonly onCaption: (caption: Caption) => void,
     private readonly onError: (error: EngineError) => void,
+    private readonly onSpeaking: (speaking: Speaking) => void,
   ) {
     this.timer = setInterval(() => this.tick(), TICK_MS);
   }
@@ -47,6 +58,7 @@ export class Speaker {
   audio(pcm: Buffer): void {
     const now = Date.now();
     this.lastAudioAt = now;
+    this.setSpeaking(true);
     if (!this.stream) {
       if (now < this.retryAt) return;
       this.stream = this.open();
@@ -62,12 +74,20 @@ export class Speaker {
 
   close(): void {
     clearInterval(this.timer);
+    this.setSpeaking(false);
     this.stream?.close();
   }
 
+  private setSpeaking(on: boolean): void {
+    if (on === this.speaking) return;
+    this.speaking = on;
+    this.onSpeaking({ userId: this.userId, name: this.name, on });
+  }
+
   private tick(): void {
-    if (!this.stream) return;
     const quietFor = Date.now() - this.lastAudioAt;
+    if (quietFor >= NOT_SPEAKING_AFTER_MS) this.setSpeaking(false);
+    if (!this.stream) return;
     if (!this.finished && quietFor >= FINISH_AFTER_MS) {
       this.finished = true;
       this.stream.finishUtterance();

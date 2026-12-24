@@ -12,7 +12,7 @@ import { type DaveSession, patchSession } from '../src/dave.ts';
 import { Listener } from '../src/listener.ts';
 import { SonioxEngine } from '../src/soniox.ts';
 import { corrector, vocabulary } from '../src/vocabulary.ts';
-import type { Caption } from '../src/speaker.ts';
+import type { Caption, Speaking } from '../src/speaker.ts';
 
 /** Låtsas vara Soniox: svarar med antalet mottagna ljudbyte som "ord". */
 async function fakeSoniox(onSocket?: (socket: WebSocket) => void) {
@@ -106,6 +106,7 @@ test('två personer blir två separata, namngivna repliker', async () => {
   receiver.ssrcMap.update({ userId: 'bot', audioSSRC: 3 });
 
   const captions: Caption[] = [];
+  const speaking: Speaking[] = [];
   const names: Record<string, string | undefined> = { a: 'Ako', b: 'Ninib', bot: undefined };
   const listener = new Listener({
     connection,
@@ -113,6 +114,7 @@ test('två personer blir två separata, namngivna repliker', async () => {
     nameOf: async (id) => names[id],
     onCaption: (caption) => captions.push(caption),
     onError: (error) => assert.fail(error.message),
+    onSpeaking: (event) => speaking.push(event),
   });
 
   const encoder = new OpusScript(48000, 2);
@@ -137,6 +139,7 @@ test('två personer blir två separata, namngivna repliker', async () => {
     assert.ok(bytes >= 24 * 640 && bytes <= 16_000 + 9 * 3200, `${bytes} byte`);
   }
   assert.equal(listener.stats.failed, 1);
+  assert.deepEqual(speaking.map(({ name, on }) => `${name} ${on}`).sort(), ['Ako false', 'Ako true', 'Ninib false', 'Ninib true']);
 
   // Nästa replik från samma person använder samma anslutning och får ett nytt id.
   for (let i = 0; i < 10; i++) {
@@ -169,6 +172,7 @@ test('fel nyckel ger ett begripligt fel och inga nya försök', async () => {
     nameOf: async () => 'Ako',
     onCaption: () => {},
     onError: (error) => errors.push(error.message),
+    onSpeaking: () => {},
   });
   const encoder = new OpusScript(48000, 2);
   for (let i = 0; i < 30; i++) {

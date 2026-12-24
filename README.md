@@ -42,8 +42,12 @@ Ställ in WoW på *Windowed* eller *Fullscreen (Windowed)*, annars kan spelet l�
 | A− och A+ | Mindre eller större text |
 | ◐− och ◐+ | Ljusare eller mörkare bakgrund |
 | Rulla uppåt | Läs ikapp. "Till senaste" hoppar ner igen |
+| Klicka på ett namn | Byter färg på personen. Färgen sparas |
 | `Ctrl+Shift+F8` | Låser eller låser upp. När fönstret är låst går musen rakt igenom till spelet |
 | `Ctrl+Shift+F9` | Döljer eller visar fönstret |
+
+Namnet på den som pratar tänds längst ner innan texten har kommit. När fönstret är låst och det har varit tyst i
+20 sekunder tonas det bort, och det kommer tillbaka när någon pratar. Det går att stänga av i ikonens meny.
 
 Lås, Dölj, Inställningar och Avsluta finns även i den blå ikonen vid klockan. Inställningarna sparas till nästa gång.
 

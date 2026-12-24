@@ -5,14 +5,61 @@ const COLORS = ['#6fd3ff', '#ffd166', '#8ce99a', '#ff9ecb', '#c3a6ff', '#ffab70'
 const list = document.getElementById('captions');
 const status = document.getElementById('status');
 const latest = document.getElementById('latest');
-const colors = new Map();
+const speakers = document.getElementById('speaking');
 const rows = new Map();
+/** Personer som pratar just nu. */
+const speaking = new Map();
+/** Sparas mellan gångerna, så att var och en behåller sin färg. */
+const colors = JSON.parse(localStorage.getItem('colors') ?? '{}');
+/** Så länge efter senaste ordet som det räknas som samma tur att prata. */
+const GROUP_MS = 60_000;
+const FADE_AFTER_MS = 20_000;
+let last;
+let fade = true;
+let fadeTimer;
 /** Följ med nedåt tills någon rullar upp för att läsa ikapp. */
 let following = true;
 
 function colorOf(userId) {
-  if (!colors.has(userId)) colors.set(userId, COLORS[colors.size % COLORS.length]);
-  return colors.get(userId);
+  if (!(userId in colors)) {
+    // Den färg som minst antal personer har, så att alla får olika så länge det går.
+    const uses = COLORS.map((_, index) => Object.values(colors).filter((used) => used === index).length);
+    setColor(userId, uses.indexOf(Math.min(...uses)));
+  }
+  return COLORS[colors[userId]];
+}
+
+function setColor(userId, index) {
+  colors[userId] = index;
+  localStorage.setItem('colors', JSON.stringify(colors));
+  for (const element of document.querySelectorAll('[data-user]')) {
+    if (element.dataset.user === userId) element.style.setProperty('--color', COLORS[index]);
+  }
+}
+
+/** Markerar vems raden är. Färgen följer med om den ändras senare. */
+function belongsTo(element, userId) {
+  element.dataset.user = userId;
+  element.style.setProperty('--color', colorOf(userId));
+}
+
+/** Visar fönstret och börjar räkna ner till att det tonas bort. */
+function wake() {
+  document.body.classList.remove('quiet');
+  clearTimeout(fadeTimer);
+  fadeTimer = setTimeout(() => document.body.classList.toggle('quiet', fade && speaking.size === 0), FADE_AFTER_MS);
+}
+
+function showSpeakers() {
+  speakers.replaceChildren(
+    ...[...speaking].map(([userId, name]) => {
+      const element = document.createElement('b');
+      element.textContent = name;
+      belongsTo(element, userId);
+      return element;
+    }),
+  );
+  wake();
 }
 
 function toBottom() {
@@ -38,18 +85,25 @@ function clickable(text) {
 }
 
 akochat.onCaption((caption) => {
+  wake();
   let row = rows.get(caption.id);
   if (!row) {
     row = document.createElement('p');
     row.className = 'caption live';
     const name = document.createElement('b');
     name.textContent = `${caption.name}:`;
-    name.style.color = colorOf(caption.userId);
+    name.title = 'Klicka för att byta färg';
+    belongsTo(row, caption.userId);
+    // Samma person igen: visa inte namnet en gång till.
+    row.classList.toggle('same', last?.userId === caption.userId && Date.now() - last.at < GROUP_MS);
     row.append(name, document.createElement('span'));
     list.append(row);
     rows.set(caption.id, row);
     while (list.children.length > MAX_CAPTIONS) list.firstChild.remove();
+    list.firstChild.classList.remove('same');
   }
+  // En äldre pågående replik ska inte räknas som den senaste raden.
+  if (row === list.lastChild) last = { userId: caption.userId, at: Date.now() };
   if (!caption.final) {
     row.lastChild.textContent = caption.text;
   } else {
@@ -61,8 +115,19 @@ akochat.onCaption((caption) => {
   if (following && !editing) toBottom();
 });
 
+akochat.onSpeaking(({ userId, name, on }) => {
+  if (on) speaking.set(userId, name);
+  else speaking.delete(userId);
+  showSpeakers();
+});
+akochat.onSilence(() => {
+  speaking.clear();
+  showSpeakers();
+});
+
 akochat.onStatus((text) => {
   status.textContent = text;
+  wake();
 });
 
 akochat.onState((state) => {
@@ -71,6 +136,8 @@ akochat.onState((state) => {
   document.body.classList.toggle('locked', state.locked);
   document.querySelector('.lock').title = `Låser fönstret så att musen går igenom till spelet. ${state.lockKey} låser upp igen.`;
   document.querySelector('.lock').textContent = `Lås (${state.lockKey})`;
+  fade = state.fade;
+  wake();
   if (state.locked) edit();
   if (state.locked) follow(true);
   else if (following) toBottom();
@@ -143,6 +210,14 @@ function edit(range) {
   right.select();
 }
 
+list.addEventListener('click', (event) => {
+  if (event.target.localName !== 'b') return;
+  const { user } = event.target.parentNode.dataset;
+  // Nästa lediga färg, eller bara nästa om alla är upptagna.
+  const next = COLORS.map((_, step) => (colors[user] + 1 + step) % COLORS.length);
+  const taken = Object.values(colors);
+  setColor(user, next.find((index) => !taken.includes(index)) ?? next[0]);
+});
 list.addEventListener('pointerdown', (event) => {
   if (event.button !== 0 || !event.target.classList.contains('word')) return;
   anchor = event.target;
