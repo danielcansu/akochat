@@ -32,7 +32,7 @@ function clickable(text) {
     const word = document.createElement('span');
     word.className = 'word';
     word.textContent = part;
-    word.title = 'Klicka för att rätta';
+    word.title = 'Klicka för att rätta, eller dra eller Ctrl+klicka för flera ord';
     return word;
   });
 }
@@ -57,7 +57,8 @@ akochat.onCaption((caption) => {
     row.classList.remove('live');
     rows.delete(caption.id);
   }
-  if (following) toBottom();
+  // Stå still medan någon markerar eller rättar.
+  if (following && !editing) toBottom();
 });
 
 akochat.onStatus((text) => {
@@ -100,38 +101,88 @@ grip.addEventListener('pointerdown', (down) => {
 const form = document.getElementById('correction');
 const right = document.getElementById('right');
 const always = document.getElementById('always');
+/** Orden som rättas, som ett område från första till sista. */
 let editing;
+/** Ordet där musknappen trycktes ner. */
+let anchor;
 
-function edit(word) {
-  editing?.classList.remove('editing');
-  editing = word;
-  form.hidden = !word;
-  if (!word) return;
-  word.classList.add('editing');
-  document.getElementById('wrong').textContent = word.textContent;
-  document.getElementById('always-text').textContent = `Byt alltid ut "${word.textContent}"`;
+function mark(range) {
+  for (const word of list.querySelectorAll('.editing')) word.classList.remove('editing');
+  if (!range) return;
+  for (const word of range.commonAncestorContainer.querySelectorAll('.word')) {
+    if (range.intersectsNode(word)) word.classList.add('editing');
+  }
+}
+
+/** Alla ord mellan två ord i samma replik, oavsett åt vilket håll man drar. */
+function between(from, to) {
+  const backwards = from.compareDocumentPosition(to) & Node.DOCUMENT_POSITION_PRECEDING;
+  const range = document.createRange();
+  range.setStartBefore(backwards ? to : from);
+  range.setEndAfter(backwards ? from : to);
+  return range;
+}
+
+function edit(range) {
+  editing = range;
+  mark(range);
+  form.hidden = !range;
+  if (!range) {
+    if (following) toBottom();
+    return;
+  }
+  // Lägg rutan där den inte täcker orden.
+  const area = list.getBoundingClientRect();
+  form.classList.toggle('top', range.getBoundingClientRect().top > area.top + area.height / 2);
+  const heard = range.toString();
+  document.getElementById('wrong').textContent = heard;
+  document.getElementById('always-text').textContent = `Byt alltid ut "${heard}"`;
   always.checked = false;
-  right.value = word.textContent;
+  right.value = heard;
   right.focus();
   right.select();
 }
 
-list.addEventListener('click', (event) => {
-  if (event.target.classList.contains('word')) edit(event.target);
+list.addEventListener('pointerdown', (event) => {
+  if (event.button !== 0 || !event.target.classList.contains('word')) return;
+  anchor = event.target;
+  // Ctrl+klick utökar det som redan är markerat i samma replik.
+  const marked = event.ctrlKey && editing?.commonAncestorContainer === anchor.parentNode ? [...anchor.parentNode.querySelectorAll('.editing')] : [];
+  if (marked.length > 0) {
+    const before = marked[0].compareDocumentPosition(anchor) & Node.DOCUMENT_POSITION_PRECEDING;
+    editing = between(before ? marked.at(-1) : marked[0], anchor);
+    anchor = before ? marked.at(-1) : marked[0];
+  } else {
+    editing = between(anchor, anchor);
+  }
+  mark(editing);
+});
+list.addEventListener('pointermove', (event) => {
+  const word = event.target;
+  if (!anchor || !word.classList.contains('word') || word.parentNode !== anchor.parentNode) return;
+  editing = between(anchor, word);
+  mark(editing);
+});
+// På hela fönstret, så att det fungerar även när man släpper bredvid orden.
+window.addEventListener('pointerup', () => {
+  if (!anchor) return;
+  anchor = undefined;
+  edit(editing);
 });
 document.getElementById('cancel').addEventListener('click', () => edit());
 document.addEventListener('keydown', (event) => event.key === 'Escape' && edit());
 form.addEventListener('submit', async (event) => {
   event.preventDefault();
-  const word = editing;
+  const range = editing;
   const corrected = right.value.trim();
-  if (!word || !corrected) return;
-  const problem = await akochat.correct(word.textContent, corrected, always.checked);
+  if (!range || !corrected) return;
+  const problem = await akochat.correct(range.toString(), corrected, always.checked);
   if (problem) {
     status.textContent = problem;
     return;
   }
-  word.textContent = corrected;
+  range.deleteContents();
+  for (const part of clickable(corrected).reverse()) range.insertNode(typeof part === 'string' ? document.createTextNode(part) : part);
   status.textContent = `"${corrected}" är sparat i ordlistan.`;
   edit();
 });

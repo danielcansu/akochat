@@ -214,6 +214,8 @@ test('felhörda ord byts ut, men bara hela ord', () => {
   const correct = corrector(parseWords('Karazhan\nAko = Acko, Akko\nÖrjan = örjen'));
   assert.equal(correct('Acko, kom! AKKO? Ackos mage. Backor och ackompanjera.'), 'Ako, kom! Ako? Akos mage. Backor och ackompanjera.');
   assert.equal(correct('Hej örjen'), 'Hej Örjan');
+  const phrases = corrector(parseWords(addCorrection('', { wrong: 'Kan han', right: 'Karazhan', always: true })));
+  assert.equal(phrases('Ska vi köra kan han? Kan hanen?'), 'Ska vi köra Karazhan? Kan hanen?');
   assert.equal(corrector([])('Acko'), 'Acko');
   assert.equal(corrector([{ word: 'a$&b', wrong: ['c++'] }])('c++ ok'), 'a$&b ok');
 });

@@ -23,7 +23,7 @@ sparar det om man inte själv använder en tjänst som lagrar.
 3. Tryck på *Bjud in boten till en server* och välj er server.
 4. Gå in i en röstkanal och skriv `/textning start` i Discord. Avsluta med `/textning stopp`.
 
-Blir ett ord fel? Lås upp fönstret, klicka på ordet och skriv det rätta. Då hamnar det i ordlistan, som hjälper
+Blir ett ord fel? Lås upp fönstret, klicka på ordet, eller dra eller Ctrl+klicka för att ta med flera ord, och skriv det rätta. Då hamnar det i ordlistan, som hjälper
 taligenkänningen nästa gång. Kryssa i *Byt alltid ut* om appen alltid ska byta det felhörda ordet mot det rätta.
 Gör det bara med ord som annars aldrig används, till exempel "Acko" för "Ako". Listan går också att ändra under
 *Egna ord och namn* i inställningarna. Skriv `Ako = Acko, Akko` där för att alltid byta ut.
