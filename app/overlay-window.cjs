@@ -62,6 +62,22 @@ function setLocked(locked) {
   save();
 }
 
+const between = (low, value, high) => Math.min(high, Math.max(low, value));
+
+function getLook() {
+  return { fontSize: settings.fontSize, opacity: settings.opacity, fade: settings.fade };
+}
+
+/** Ändrar utseendet direkt, så att det syns medan man drar i reglagen. */
+function setLook(look) {
+  if (Number.isFinite(look.fontSize)) settings.fontSize = between(12, look.fontSize, 48);
+  if (Number.isFinite(look.opacity)) settings.opacity = between(0, look.opacity, 1);
+  if (typeof look.fade === 'boolean') settings.fade = look.fade;
+  sendState();
+  updateTray();
+  save();
+}
+
 function toggleVisible() {
   if (window.isVisible()) window.hide();
   else window.showInactive();
@@ -77,11 +93,7 @@ function updateTray() {
         label: 'Tona bort när det är tyst',
         type: 'checkbox',
         checked: settings.fade,
-        click: (item) => {
-          settings.fade = item.checked;
-          sendState();
-          save();
-        },
+        click: (item) => setLook({ fade: item.checked }),
       },
       { label: 'Inställningar …', click: () => openSettings() },
       { type: 'separator' },
@@ -143,16 +155,6 @@ function rememberBounds() {
 
 ipcMain.on('settings', () => openSettings());
 ipcMain.on('lock', () => setLocked(true));
-ipcMain.on('font', (_event, step) => {
-  settings.fontSize = Math.min(48, Math.max(12, settings.fontSize + step));
-  sendState();
-  save();
-});
-ipcMain.on('opacity', (_event, step) => {
-  settings.opacity = Math.min(1, Math.max(0, Math.round((settings.opacity + step) * 100) / 100));
-  sendState();
-  save();
-});
 ipcMain.on('resize', (_event, size) => {
   const { x, y } = window.getBounds();
   window.setBounds({ x, y, width: Math.max(MIN.width, Math.round(size.width)), height: Math.max(MIN.height, Math.round(size.height)) });
@@ -160,4 +162,4 @@ ipcMain.on('resize', (_event, size) => {
 });
 app.on('will-quit', () => globalShortcut.unregisterAll());
 
-module.exports = { createOverlay, send };
+module.exports = { createOverlay, getLook, send, setLook };

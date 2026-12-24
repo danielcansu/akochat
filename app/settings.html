@@ -9,7 +9,17 @@
   <body>
     <h1>AkoChat</h1>
     <p id="status" role="status"></p>
+    <section id="look">
+      <h2>Utseende</h2>
+      <label for="font">Textstorlek <output id="font-value"></output></label>
+      <input id="font" type="range" min="12" max="48" />
+      <label for="background">Bakgrund <output id="background-value"></output></label>
+      <input id="background" type="range" min="0" max="100" step="5" />
+      <label class="check"><input id="fade" type="checkbox" /> Tona bort fönstret när det är tyst</label>
+      <p class="help">Ändringarna syns direkt i fönstret ovanpå spelet.</p>
+    </section>
     <form id="form">
+      <h2>Taligenkänning</h2>
       <label for="words">Egna ord och namn</label>
       <textarea id="words" name="WORDS" rows="4" spellcheck="false"></textarea>
       <p class="help">Ett per rad: karaktärsnamn, smeknamn, platser. Skriv <code>Ako = Acko, Akko</code> för att alltid byta ut felhörda ord. Vanliga WoW-ord och namnen i röstkanalen är redan med.</p>

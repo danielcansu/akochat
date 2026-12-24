@@ -7,11 +7,29 @@ let edited = false;
 let firstTime = true;
 words.addEventListener('input', () => (edited = true));
 
+const font = document.getElementById('font');
+const background = document.getElementById('background');
+const fade = document.getElementById('fade');
+
+function showValues() {
+  document.getElementById('font-value').textContent = `${font.value} px`;
+  document.getElementById('background-value').textContent = `${background.value} %`;
+}
+
+document.getElementById('look').addEventListener('input', () => {
+  showValues();
+  settings.look({ fontSize: Number(font.value), opacity: Number(background.value) / 100, fade: fade.checked });
+});
+
 function show(state) {
+  font.value = state.look.fontSize;
+  background.value = Math.round(state.look.opacity * 100);
+  fade.checked = state.look.fade;
+  showValues();
   document.getElementById('status').textContent = state.status;
   error.textContent = state.error;
   if (!edited) words.value = state.words;
-  for (const input of form.querySelectorAll('input')) {
+  for (const input of form.querySelectorAll('[type=password]')) {
     input.placeholder = state.saved[input.name] ? 'Sparad. Fyll bara i för att byta.' : '';
   }
   const complete = Object.values(state.saved).every(Boolean);
@@ -31,7 +49,7 @@ form.addEventListener('submit', async (event) => {
   const problem = await settings.save(Object.fromEntries(new FormData(form)));
   button.disabled = false;
   if (problem) error.textContent = problem;
-  else for (const input of form.querySelectorAll('input')) input.value = '';
+  else for (const input of form.querySelectorAll('[type=password]')) input.value = '';
 });
 document.addEventListener('click', (event) => {
   const name = event.target.dataset?.open;

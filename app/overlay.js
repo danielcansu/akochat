@@ -151,9 +151,8 @@ latest.addEventListener('click', () => follow(true));
 window.addEventListener('resize', () => following && toBottom());
 
 document.querySelector('header').addEventListener('click', (event) => {
-  const { action, step } = event.target.dataset;
-  if (action === 'lock' || action === 'settings') akochat[action]();
-  else if (action) akochat[action](Number(step));
+  const { action } = event.target.dataset;
+  if (action) akochat[action]();
 });
 
 const grip = document.getElementById('grip');

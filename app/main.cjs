@@ -37,7 +37,7 @@ function update(changes) {
 
 function publicState() {
   const keys = loadKeys();
-  return { ...state, words: loadWords(), saved: { DISCORD_TOKEN: Boolean(keys.DISCORD_TOKEN), SONIOX_API_KEY: Boolean(keys.SONIOX_API_KEY) } };
+  return { ...state, look: overlay.getLook(), words: loadWords(), saved: { DISCORD_TOKEN: Boolean(keys.DISCORD_TOKEN), SONIOX_API_KEY: Boolean(keys.SONIOX_API_KEY) } };
 }
 
 function startBot() {
@@ -97,7 +97,7 @@ function openSettings() {
   }
   settingsWindow = new BrowserWindow({
     width: 560,
-    height: 860,
+    height: 940,
     title: 'AkoChat – inställningar',
     icon: path.join(__dirname, 'icon.png'),
     backgroundColor: '#151922',
@@ -137,6 +137,7 @@ ipcMain.handle('correct', (_event, correction) => {
     return `Kunde inte spara: ${error.message}`;
   }
 });
+ipcMain.on('settings-look', (_event, look) => overlay.setLook(look));
 ipcMain.on('settings-open', (_event, name) => {
   const url = name === 'invite' ? state.inviteUrl : LINKS[name];
   if (url) void shell.openExternal(url);

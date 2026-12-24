@@ -9,7 +9,5 @@ contextBridge.exposeInMainWorld('akochat', {
   correct: (wrong, right, always) => ipcRenderer.invoke('correct', { wrong, right, always }),
   settings: () => ipcRenderer.send('settings'),
   lock: () => ipcRenderer.send('lock'),
-  font: (step) => ipcRenderer.send('font', step),
-  opacity: (step) => ipcRenderer.send('opacity', step),
   resize: (width, height) => ipcRenderer.send('resize', { width, height }),
 });
