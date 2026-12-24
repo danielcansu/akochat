@@ -33,7 +33,7 @@ function show(state) {
     input.placeholder = state.saved[input.name] ? 'Sparad. Fyll bara i för att byta.' : '';
   }
   const complete = Object.values(state.saved).every(Boolean);
-  document.getElementById('keys-title').textContent = complete ? 'Nycklar (sparade, inget att fylla i)' : 'Nycklar';
+  document.getElementById('keys-title').textContent = complete ? 'Byt nycklar' : 'Nycklar';
   // Göm nycklarna när de fungerar, men inte medan någon håller på att byta dem.
   if (!complete || state.error) keys.open = true;
   else if (firstTime) keys.open = false;
