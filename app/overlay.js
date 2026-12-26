@@ -167,6 +167,7 @@ grip.addEventListener('pointerdown', (down) => {
 const form = document.getElementById('correction');
 const right = document.getElementById('right');
 const always = document.getElementById('always');
+const hint = document.getElementById('hint');
 /** Orden som rättas, som ett område från första till sista. */
 let editing;
 /** Ordet där musknappen trycktes ner. */
@@ -203,10 +204,27 @@ function edit(range) {
   const heard = range.toString();
   document.getElementById('wrong').textContent = heard;
   document.getElementById('always-text').textContent = `Byt alltid ut "${heard}"`;
-  always.checked = false;
+  always.checked = true;
+  hint.hidden = true;
+  // Ett vanligt ord som "kan" ska inte bytas ut överallt av misstag.
+  void akochat.isCommon(heard).then((common) => {
+    if (editing !== range) return;
+    always.checked = !common;
+    hint.hidden = !common;
+  });
   right.value = heard;
   right.focus();
   right.select();
+}
+
+/** Rättar samma fel i repliker som redan visas. */
+async function correctHistory() {
+  const spans = [...list.querySelectorAll('.caption:not(.live) span:not(.word)')];
+  const before = spans.map((span) => span.textContent);
+  const after = await akochat.correctTexts(before);
+  spans.forEach((span, index) => {
+    if (after[index] !== before[index]) span.replaceChildren(...clickable(after[index]));
+  });
 }
 
 list.addEventListener('click', (event) => {
@@ -259,4 +277,5 @@ form.addEventListener('submit', async (event) => {
   for (const part of clickable(corrected).reverse()) range.insertNode(typeof part === 'string' ? document.createTextNode(part) : part);
   status.textContent = `"${corrected}" är sparat i ordlistan.`;
   edit();
+  await correctHistory();
 });

@@ -23,10 +23,10 @@ sparar det om man inte själv använder en tjänst som lagrar.
 3. Tryck på *Bjud in boten till en server* och välj er server.
 4. Gå in i en röstkanal och skriv `/textning start` i Discord. Avsluta med `/textning stopp`.
 
-Blir ett ord fel? Lås upp fönstret, klicka på ordet, eller dra eller Ctrl+klicka för att ta med flera ord, och skriv det rätta. Då hamnar det i ordlistan, som hjälper
-taligenkänningen nästa gång. Kryssa i *Byt alltid ut* om appen alltid ska byta det felhörda ordet mot det rätta.
-Gör det bara med ord som annars aldrig används, till exempel "Acko" för "Ako". Listan går också att ändra under
-*Egna ord och namn* i inställningarna. Skriv `Ako = Acko, Akko` där för att alltid byta ut.
+Blir ett ord fel? Lås upp fönstret, klicka på ordet, eller dra eller Ctrl+klicka för att ta med flera ord, och skriv
+det rätta. Då byts det ut från och med nu, även i det som redan står i fönstret. Ta bort bocken vid *Byt alltid ut* om
+det bara ska rättas den här gången. Ord som låter likadant rättas av sig själva: finns "Ako" i listan blir även "Acko"
+och "Akko" rätt. Listan går att ändra i inställningarna, där `Karazhan = kan han` betyder "byt alltid ut".
 
 Kör AkoChat på en dator åt gången med samma bot, annars svarar båda på kommandona. Boten textar ett samtal i taget.
 

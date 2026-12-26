@@ -6,12 +6,12 @@ import { after, test } from 'node:test';
 import { type VoiceConnection, VoiceReceiver } from '@discordjs/voice';
 import OpusScript from 'opusscript';
 // @ts-expect-error Appens egna filer är vanlig JavaScript utan typer.
-import { addCorrection, parseWords } from '../app/words.cjs';
+import { addCorrection, corrector, isCommon, parseWords } from '../app/words.cjs';
 import { type WebSocket, WebSocketServer } from 'ws';
 import { type DaveSession, patchSession } from '../src/dave.ts';
 import { Listener } from '../src/listener.ts';
 import { SonioxEngine } from '../src/soniox.ts';
-import { corrector, vocabulary } from '../src/vocabulary.ts';
+import { vocabulary } from '../src/vocabulary.ts';
 import type { Caption, Speaking } from '../src/speaker.ts';
 
 /** Låtsas vara Soniox: svarar med antalet mottagna ljudbyte som "ord". */
@@ -234,4 +234,16 @@ test('rättningar läggs till i ordlistan', () => {
   text = addCorrection(text, { wrong: 'akko', right: 'Akka', always: true });
   assert.equal(text, 'Ninib\nKarazhan\nAko = Acko\nAkka = akko');
   assert.equal(addCorrection(text, { wrong: 'x', right: ' = ', always: true }), text);
+});
+
+test('ord som låter som ett ord i listan rättas utan att stavningen är inlagd', () => {
+  const correct = corrector(parseWords('Ako\nNinib\nKarazhan\nMan'));
+  assert.equal(correct('Acko, akko och Ackos vän ninnib.'), 'Ako, Ako och Akos vän Ninib.');
+  assert.equal(correct('Man kan hacka, backa och åka.'), 'Man kan hacka, backa och åka.');
+});
+
+test('skiljetecken mellan felhörda ord spelar ingen roll, och vanliga ord varnas det för', () => {
+  assert.equal(corrector(parseWords('Karazhan = kan han'))('Till kan, han nu'), 'Till Karazhan nu');
+  assert.equal(isCommon('Kan'), true);
+  assert.equal(isCommon('kan han'), false);
 });

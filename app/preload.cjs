@@ -7,6 +7,8 @@ contextBridge.exposeInMainWorld('akochat', {
   onStatus: (listener) => ipcRenderer.on('status', (_event, message) => listener(message.text)),
   onState: (listener) => ipcRenderer.on('state', (_event, state) => listener(state)),
   correct: (wrong, right, always) => ipcRenderer.invoke('correct', { wrong, right, always }),
+  correctTexts: (texts) => ipcRenderer.invoke('correct-texts', texts),
+  isCommon: (text) => ipcRenderer.invoke('is-common', text),
   settings: () => ipcRenderer.send('settings'),
   lock: () => ipcRenderer.send('lock'),
   resize: (width, height) => ipcRenderer.send('resize', { width, height }),

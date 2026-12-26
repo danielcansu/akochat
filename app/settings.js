@@ -5,6 +5,14 @@ const keys = document.getElementById('keys');
 /** Skriv inte över det som håller på att skrivas när boten byter status. */
 let edited = false;
 let firstTime = true;
+/** Ordlistan som den senast var sparad. */
+let known = '';
+
+function added(before, after) {
+  const old = new Set(before.split('\n'));
+  return after.split('\n').filter((line) => !old.has(line)).join('\n');
+}
+
 words.addEventListener('input', () => (edited = true));
 
 const font = document.getElementById('font');
@@ -29,6 +37,9 @@ function show(state) {
   document.getElementById('status').textContent = state.status;
   error.textContent = state.error;
   if (!edited) words.value = state.words;
+  // Rättningar som görs i fönstret medan man skriver här ska inte försvinna när man sparar.
+  else if (state.words !== known) words.value = `${words.value.trimEnd()}\n${added(known, state.words)}`.trim();
+  known = state.words;
   for (const input of form.querySelectorAll('[type=password]')) {
     input.placeholder = state.saved[input.name] ? 'Sparad. Fyll bara i för att byta.' : '';
   }

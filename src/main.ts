@@ -6,7 +6,7 @@ import { Listener } from './listener.ts';
 import { selfTest } from './self-test.ts';
 import { SonioxEngine } from './soniox.ts';
 import { Terminal } from './terminal.ts';
-import { corrector, vocabulary } from './vocabulary.ts';
+import { vocabulary } from './vocabulary.ts';
 
 const COMMAND = new SlashCommandBuilder()
   .setName('textning')
@@ -35,7 +35,6 @@ try {
 }
 const { debug } = config;
 let { words } = config;
-let correct = corrector(words);
 const engine = new SonioxEngine({ apiKey: config.sonioxApiKey, url: config.sonioxUrl, languages: config.languages, terms });
 const client = new Client({ intents: [GatewayIntentBits.Guilds, GatewayIntentBits.GuildVoiceStates] });
 
@@ -84,8 +83,7 @@ async function start(channel: VoiceBasedChannel): Promise<void> {
       const member = await channel.guild.members.fetch(userId);
       return member.user.bot ? undefined : member.displayName;
     },
-    onCaption: (heard) => {
-      const caption = { ...heard, text: correct(heard.text) };
+    onCaption: (caption) => {
       terminal.caption(caption);
       send({ type: 'caption', caption });
     },
@@ -182,7 +180,6 @@ function quit(): void {
 onMessage((message) => {
   if (message.type === 'quit') return quit();
   words = message.words;
-  correct = corrector(words);
   session?.listener.refresh();
 });
 for (const signal of ['SIGINT', 'SIGTERM'] as const) process.on(signal, quit);

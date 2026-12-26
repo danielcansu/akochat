@@ -3,7 +3,7 @@ const { app, BrowserWindow, ipcMain, Menu, safeStorage, shell, utilityProcess } 
 const fs = require('node:fs');
 const path = require('node:path');
 const { getKeys, loadKeys, saveKeys, loadWords, saveWords } = require('./keys.cjs');
-const { addCorrection, parseWords } = require('./words.cjs');
+const { addCorrection, corrector, isCommon, parseWords } = require('./words.cjs');
 
 const SELF_TEST = process.argv.includes('--self-test');
 const RESTART_AFTER_MS = 5_000;
@@ -26,6 +26,8 @@ let bot;
 let settingsWindow;
 let restartTimer;
 let quitting = false;
+/** Rättar repliker enligt ordlistan. */
+let correct = (text) => text;
 /** Det som visas i inställningarna. */
 const state = { status: 'Startar …', error: '', inviteUrl: '' };
 
@@ -57,7 +59,8 @@ function startBot() {
   bot = child;
   let badKey = false;
   child.on('message', (message) => {
-    if (message.type === 'caption' || message.type === 'speaking') overlay.send(message);
+    if (message.type === 'caption') overlay.send({ type: 'caption', caption: { ...message.caption, text: correct(message.caption.text) } });
+    else if (message.type === 'speaking') overlay.send(message);
     else if (message.type === 'status') update({ status: message.text });
     else if (message.type === 'ready') update({ inviteUrl: message.inviteUrl });
     else if (message.type === 'self-test') void finishSelfTest(message);
@@ -125,10 +128,14 @@ ipcMain.handle('settings-save', async (_event, { WORDS, ...keys }) => {
 /** Sparar ordlistan och låter boten använda den direkt. */
 function updateWords(text) {
   saveWords(text);
+  correct = corrector(parseWords(text));
   bot?.postMessage({ type: 'words', words: parseWords(text) });
   update({});
 }
 
+/** Så att en rättning även syns i det som redan står i fönstret. */
+ipcMain.handle('correct-texts', (_event, texts) => texts.map(correct));
+ipcMain.handle('is-common', (_event, text) => isCommon(text));
 ipcMain.handle('correct', (_event, correction) => {
   try {
     updateWords(addCorrection(loadWords(), correction));
@@ -181,6 +188,7 @@ if (!app.requestSingleInstanceLock()) {
   });
   app.whenReady().then(async () => {
     await loadKeys();
+    correct = corrector(parseWords(loadWords()));
     Menu.setApplicationMenu(null);
     overlay = require('./overlay-window.cjs');
     overlay.createOverlay({ openSettings });

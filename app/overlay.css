@@ -78,3 +78,4 @@ body:not(.locked) .caption b { cursor: pointer; }
 body { transition: opacity 0.2s; }
 /* Bara när fönstret är låst: i upplåst läge håller någon på med det. */
 body.locked.quiet { opacity: 0.12; transition: opacity 1.5s; }
+#hint { margin: 4px 0 0; font-size: 13px; color: #ffd166; }

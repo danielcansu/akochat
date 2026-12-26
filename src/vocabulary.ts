@@ -12,21 +12,10 @@ const WOW_TERMS = [
   'Warlock', 'Warrior', 'Horde', 'Alliance',
 ];
 
-/** En rad i ordlistan: ordet som ska stå, och felhörningar som alltid ska bytas ut mot det. */
+/** En rad i ordlistan. Appen byter själv ut felhörningarna, se app/words.cjs. */
 export interface WordEntry {
   word: string;
   wrong: string[];
-}
-
-/** Byter ut felhörda ord. Bara hela ord byts, men genitiv följer med: "Ackos" blir "Akos". */
-export function corrector(entries: WordEntry[]): (text: string) => string {
-  const replacements = new Map<string, string>();
-  for (const { word, wrong } of entries) for (const heard of wrong) replacements.set(heard.toLowerCase(), word);
-  if (replacements.size === 0) return (text) => text;
-  // Längst först, så att "kara zhan" går före "kara".
-  const heard = [...replacements.keys()].sort((a, b) => b.length - a.length).map((word) => word.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'));
-  const pattern = new RegExp(`(?<![\\p{L}\\p{N}])(${heard.join('|')})(s?)(?![\\p{L}\\p{N}])`, 'giu');
-  return (text) => text.replace(pattern, (_match, word: string, s: string) => replacements.get(word.toLowerCase())! + s);
 }
 
 /** Soniox tar emot cirka 10 000 tecken. Resten av begäran får gott om plats. */
