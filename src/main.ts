@@ -1,4 +1,5 @@
-import { entersState, joinVoiceChannel, type VoiceConnection, VoiceConnectionStatus } from '@discordjs/voice';
+import { setTimeout as sleep } from 'node:timers/promises';
+import { entersState, joinVoiceChannel, type VoiceConnection, VoiceConnectionDisconnectReason, VoiceConnectionStatus } from '@discordjs/voice';
 import { Client, Events, GatewayIntentBits, type GuildMember, OAuth2Scopes, PermissionFlagsBits, SlashCommandBuilder, type VoiceBasedChannel } from 'discord.js';
 import { type Config, loadConfig } from './config.ts';
 import { onMessage, send } from './host.ts';
@@ -7,6 +8,7 @@ import { selfTest } from './self-test.ts';
 import { SonioxEngine } from './soniox.ts';
 import { Terminal } from './terminal.ts';
 import { vocabulary } from './vocabulary.ts';
+import { Watchdog } from './watchdog.ts';
 
 const COMMAND = new SlashCommandBuilder()
   .setName('textning')
@@ -39,31 +41,91 @@ const engine = new SonioxEngine({ apiKey: config.sonioxApiKey, url: config.sonio
 const client = new Client({ intents: [GatewayIntentBits.Guilds, GatewayIntentBits.GuildVoiceStates] });
 
 interface Session {
-  channel: VoiceBasedChannel;
   connection: VoiceConnection;
   listener: Listener;
 }
-/** Boten textar ett samtal i taget. */
-let session: Session | undefined;
+/** Samtalet som ska textas, ett i taget. Finns kvar medan anslutningen görs om. */
+let call: { channel: VoiceBasedChannel; watchdog: Watchdog; session?: Session } | undefined;
+
+function log(text: string): void {
+  terminal.log(text);
+  send({ type: 'log', text });
+}
+
+function status(text: string, problem = false): void {
+  send({ type: 'status', text, problem });
+}
+
+/** Räknar även den vars uppgifter inte har hämtats än, till exempel precis efter en omstart. */
+function isEmpty(channel: VoiceBasedChannel): boolean {
+  return channel.guild.voiceStates.cache.every(
+    (state) => state.channelId !== channel.id || state.id === client.user?.id || state.member?.user.bot === true,
+  );
+}
 
 function terms(): string[] {
-  const members = session?.channel.members.filter((member) => !member.user.bot).map((member) => member.displayName) ?? [];
+  const members = call?.channel.members.filter((member) => !member.user.bot).map((member) => member.displayName) ?? [];
   return vocabulary(members, words.map(({ word }) => word));
 }
 
-function stop(reason: string): void {
-  if (!session) return;
-  const { connection, listener } = session;
-  session = undefined;
+/** Kopplar ner, men glömmer inte vilket samtal som ska textas. */
+function disconnect(reason: string): void {
+  if (!call?.session) return;
+  const { connection, listener } = call.session;
+  call.session = undefined;
   listener.close();
   if (connection.state.status !== VoiceConnectionStatus.Destroyed) connection.destroy();
   const { ok, unencrypted, failed } = listener.stats;
-  send({ type: 'status', text: reason });
-  terminal.log(`${reason} Ljudpaket: ${ok} dekrypterade, ${unencrypted} okrypterade, ${failed} oläsbara.`);
+  log(`${reason} Ljudpaket: ${ok} dekrypterade, ${unencrypted} okrypterade, ${failed} oläsbara.`);
+}
+
+function stop(reason: string, problem = false): void {
+  if (!call) return;
+  disconnect(reason);
+  call = undefined;
+  status(reason, problem);
+  send({ type: 'channel' });
 }
 
 async function start(channel: VoiceBasedChannel): Promise<void> {
   stop('Byter kanal.');
+  const current: NonNullable<typeof call> = { channel, watchdog: new Watchdog() };
+  call = current;
+  send({ type: 'channel', channel: channel.id });
+  try {
+    await connect(current);
+  } catch (error) {
+    if (call === current) stop('Kunde inte ansluta till röstkanalen.', true);
+    throw error;
+  }
+}
+
+/** Gör om anslutningen från början, och ger inte upp så länge samtalet pågår. */
+async function reconnect(reason: string): Promise<void> {
+  const current = call;
+  if (!current?.session) return;
+  disconnect(`${reason} Ansluter igen.`);
+  await keepConnecting(current);
+}
+
+async function keepConnecting(current: NonNullable<typeof call>): Promise<void> {
+  for (let attempt = 1; call === current; attempt++) {
+    if (isEmpty(current.channel)) return stop('Alla har lämnat röstkanalen.');
+    status('Tappade ljudet från Discord. Ansluter igen …', true);
+    try {
+      await connect(current);
+      return;
+    } catch (error) {
+      if (call !== current) return;
+      disconnect('Försöket misslyckades.');
+      log(`Återanslutning ${attempt}: ${error instanceof Error ? error.message : String(error)}`);
+      await sleep(Math.min(30_000, attempt * 5_000));
+    }
+  }
+}
+
+async function connect(current: NonNullable<typeof call>): Promise<void> {
+  const { channel } = current;
   const connection = joinVoiceChannel({
     channelId: channel.id,
     guildId: channel.guild.id,
@@ -73,7 +135,10 @@ async function start(channel: VoiceBasedChannel): Promise<void> {
     debug,
   });
   if (debug) connection.on('debug', (message) => terminal.log(`[röst] ${message}`));
-  connection.on('error', (error) => terminal.log(`Röstanslutningen: ${error.message}`));
+  connection.on('error', (error) => log(`Röstanslutningen: ${error.message}`));
+  connection.on('stateChange', (before, after) => {
+    if (before.status !== after.status) log(`Röstanslutningen: ${before.status} → ${after.status}`);
+  });
 
   let lastError = '';
   const listener = new Listener({
@@ -84,41 +149,62 @@ async function start(channel: VoiceBasedChannel): Promise<void> {
       return member.user.bot ? undefined : member.displayName;
     },
     onCaption: (caption) => {
+      if (lastError) {
+        lastError = '';
+        status(`Textar ${current.channel.name}`);
+      }
       terminal.caption(caption);
       send({ type: 'caption', caption });
     },
     onSpeaking: (speaking) => send({ type: 'speaking', speaking }),
+    onStuck: () => log('En minuts ljud från en person utan att det blev text. Öppnar en ny ström.'),
     onError: (error) => {
-      if (error.message !== lastError) {
-        terminal.log(`⚠ ${error.message}`);
-        send({ type: 'status', text: `⚠ ${error.message}` });
-      }
+      if (error.message === lastError) return;
       lastError = error.message;
+      log(`⚠ ${error.message}`);
+      status(error.message, true);
     },
   });
-  const current: Session = { channel, connection, listener };
-  session = current;
+  const session = { connection, listener };
+  current.session = session;
 
   connection.on(VoiceConnectionStatus.Disconnected, async () => {
-    try {
-      // Discord flyttar ibland samtalet till en ny server. Då börjar anslutningen om av sig själv.
-      await Promise.race([
-        entersState(connection, VoiceConnectionStatus.Signalling, 5_000),
-        entersState(connection, VoiceConnectionStatus.Connecting, 5_000),
-      ]);
-    } catch {
-      if (session === current) stop('Boten kopplades från röstkanalen.');
-    }
+    // Discord flyttar ibland samtalet till en ny server. Då börjar anslutningen om av sig själv.
+    await sleep(5_000);
+    if (current.session !== session || call !== current || connection.state.status !== VoiceConnectionStatus.Disconnected) return;
+    // Någon har kopplat bort boten i Discord. Det ska respekteras. Annars tar vakten nedan över.
+    const closedByDiscord = connection.state.reason === VoiceConnectionDisconnectReason.WebSocketClose;
+    if (closedByDiscord && !channel.guild.members.me?.voice.channelId) stop('Boten kopplades bort från röstkanalen. Skriv /textning start för att fortsätta.', true);
   });
 
-  try {
-    await entersState(connection, VoiceConnectionStatus.Ready, 20_000);
-  } catch (error) {
-    if (session === current) stop('Kunde inte ansluta till röstkanalen.');
-    throw error;
+  await entersState(connection, VoiceConnectionStatus.Ready, 20_000);
+  if (current.session !== session) return;
+  status(`Textar ${current.channel.name}`);
+  log(`Textar ${current.channel.name} med ${engine.name}. Säg något!`);
+
+  const timer = setInterval(() => {
+    if (current.session !== session) {
+      clearInterval(timer);
+      return;
+    }
+    const problem = current.watchdog.check({ ready: connection.state.status === VoiceConnectionStatus.Ready, unreadable: listener.unreadable });
+    if (!problem) return;
+    clearInterval(timer);
+    void reconnect(problem);
+  }, 1_000);
+}
+
+/** Fortsätter samtalet som pågick när boten kraschade eller startades om. */
+async function resume(channelId: string): Promise<void> {
+  const channel = await client.channels.fetch(channelId).catch(() => null);
+  if (!channel?.isVoiceBased() || isEmpty(channel)) {
+    send({ type: 'channel' });
+    return;
   }
-  send({ type: 'status', text: `Textar ${channel.name}` });
-  terminal.log(`Textar ${channel.name} med ${engine.name}. Säg något!`);
+  log('Fortsätter texta samtalet efter omstart.');
+  const current = { channel, watchdog: new Watchdog() };
+  call = current;
+  await keepConnecting(current);
 }
 
 client.once(Events.ClientReady, async (ready) => {
@@ -131,6 +217,7 @@ client.once(Events.ClientReady, async (ready) => {
   send({ type: 'ready', inviteUrl });
   terminal.log(`Bjud in boten till en server: ${inviteUrl}`);
   terminal.log(`${ready.user.tag} är igång. Gå in i en röstkanal och skriv /textning start i Discord.`);
+  if (process.env.AKOCHAT_CHANNEL) await resume(process.env.AKOCHAT_CHANNEL).catch(report);
 });
 client.on(Events.GuildCreate, (guild) => void guild.commands.set([COMMAND]).catch(report));
 
@@ -140,7 +227,7 @@ client.on(Events.InteractionCreate, async (interaction) => {
     // Svaren syns för alla i kanalen, så att ingen textas utan att veta om det.
     await interaction.deferReply();
     if (interaction.options.getSubcommand() === 'stopp') {
-      const active = session?.channel.guild.id === interaction.guildId;
+      const active = call?.channel.guild.id === interaction.guildId;
       if (active) stop('Textningen är avslutad.');
       await interaction.editReply(active ? 'Textningen är avslutad.' : 'Ingen textning är igång.');
       return;
@@ -162,26 +249,48 @@ client.on(Events.InteractionCreate, async (interaction) => {
 });
 
 client.on(Events.VoiceStateUpdate, (before, after) => {
-  if (!session || before.channelId !== session.channel.id || after.channelId === session.channel.id) return;
-  if (after.id === client.user?.id) return;
-  session.listener.leave(after.id);
-  if (session.channel.members.every((member) => member.user.bot)) stop('Alla har lämnat röstkanalen.');
+  if (!call) return;
+  if (after.id === client.user?.id) {
+    // Boten har flyttats till en annan röstkanal.
+    if (after.channel && after.guild.id === call.channel.guild.id && after.channelId !== call.channel.id) {
+      call.channel = after.channel;
+      send({ type: 'channel', channel: after.channel.id });
+      status(`Textar ${after.channel.name}`);
+    }
+    return;
+  }
+  if (before.channelId !== call.channel.id || after.channelId === call.channel.id) return;
+  call.session?.listener.leave(after.id);
+  if (isEmpty(call.channel)) stop('Alla har lämnat röstkanalen.');
 });
 
 function report(error: unknown): void {
-  terminal.log(`Fel: ${error instanceof Error ? error.message : String(error)}`);
+  log(`Fel: ${error instanceof Error ? error.message : String(error)}`);
 }
 client.on(Events.Error, report);
+client.on(Events.Invalidated, () => {
+  // Kan inte lagas inifrån. Appen startar om boten.
+  log('Discord avslutade inloggningen.');
+  setTimeout(() => process.exit(1), 200);
+});
 
 function quit(): void {
-  stop('Avslutar.');
+  // Appen minns kanalen, så att samtalet fortsätter om boten bara startas om för nya nycklar.
+  disconnect('Avslutar.');
   void client.destroy().finally(() => process.exit(0));
 }
 onMessage((message) => {
   if (message.type === 'quit') return quit();
   words = message.words;
-  session?.listener.refresh();
+  call?.session?.listener.refresh();
 });
+// Appen startar om boten och återupptar samtalet. Loggen hinner fram innan den avslutas.
+for (const event of ['uncaughtException', 'unhandledRejection'] as const) {
+  process.on(event, (error) => {
+    log(`Kraschade: ${error instanceof Error ? error.stack : String(error)}`);
+    setTimeout(() => process.exit(1), 200);
+  });
+}
 for (const signal of ['SIGINT', 'SIGTERM'] as const) process.on(signal, quit);
 
 /** Avslutar för att en nyckel är fel. Väntar lite så att meddelandet hinner fram till appen. */
@@ -194,6 +303,6 @@ async function giveUp(text: string): Promise<void> {
 
 client.login(config.discordToken).catch(async (error: Error & { code?: string }) => {
   if (error.code === 'TokenInvalid') return giveUp('Discord godkänner inte bot-token.');
-  terminal.log(`Kunde inte logga in: ${error.message}`);
-  process.exit(1);
+  log(`Kunde inte logga in: ${error.message}`);
+  setTimeout(() => process.exit(1), 200);
 });

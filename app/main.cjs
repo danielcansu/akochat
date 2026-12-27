@@ -1,9 +1,10 @@
 // Startpunkt för appen: fönstret ovanpå spelet, inställningarna och boten i en egen process.
-const { app, BrowserWindow, ipcMain, Menu, safeStorage, shell, utilityProcess } = require('electron');
+const { app, BrowserWindow, clipboard, ipcMain, Menu, safeStorage, shell, utilityProcess } = require('electron');
 const fs = require('node:fs');
 const path = require('node:path');
 const { getKeys, loadKeys, saveKeys, loadWords, saveWords } = require('./keys.cjs');
-const { addCorrection, corrector, isCommon, parseWords } = require('./words.cjs');
+const { createReport, writeLog } = require('./report.cjs');
+const { addCorrection, corrector, isCommon, mentions, parseWords } = require('./words.cjs');
 
 const SELF_TEST = process.argv.includes('--self-test');
 const RESTART_AFTER_MS = 5_000;
@@ -28,18 +29,34 @@ let restartTimer;
 let quitting = false;
 /** Rättar repliker enligt ordlistan. */
 let correct = (text) => text;
+/** Säger någon användarens namn? */
+let calls = () => false;
+/** Röstkanalen som textas. Finns kvar om boten kraschar, så att den nya kan fortsätta. */
+let channel = '';
 /** Det som visas i inställningarna. */
-const state = { status: 'Startar …', error: '', inviteUrl: '' };
+const state = { status: 'Startar …', problem: false, error: '', inviteUrl: '' };
 
 function update(changes) {
+  if (changes.status) changes.problem ??= false;
   Object.assign(state, changes);
-  if (changes.status) overlay.send({ type: 'status', text: changes.status });
+  if (changes.status) overlay.send({ type: 'status', text: changes.status, problem: changes.problem });
   if (settingsWindow) settingsWindow.webContents.send('state', publicState());
 }
 
 function publicState() {
   const keys = getKeys();
   return { ...state, look: overlay.getLook(), words: loadWords(), saved: { DISCORD_TOKEN: Boolean(keys.DISCORD_TOKEN), SONIOX_API_KEY: Boolean(keys.SONIOX_API_KEY) } };
+}
+
+function showCaption(caption) {
+  const text = correct(caption.text);
+  // Den som själv heter så pratar inte till sig själv.
+  overlay.send({ type: 'caption', caption: { ...caption, text, mention: calls(text) && !calls(caption.name) } });
+}
+
+/** Felrapporten hamnar i urklipp, färdig att klistra in i Discord. */
+function copyReport() {
+  return clipboard.writeText(createReport(state.status));
 }
 
 function startBot() {
@@ -54,29 +71,32 @@ function startBot() {
   const child = utilityProcess.fork(path.join(__dirname, '..', 'dist', 'bot.mjs'), [], {
     serviceName: 'AkoChat-bot',
     stdio: app.isPackaged ? 'ignore' : 'inherit',
-    env: { ...process.env, ...keys, WORDS: JSON.stringify(parseWords(loadWords())), ...(SELF_TEST && { AKOCHAT_SELF_TEST: '1' }) },
+    env: { ...process.env, ...keys, WORDS: JSON.stringify(parseWords(loadWords())), AKOCHAT_CHANNEL: channel, ...(SELF_TEST && { AKOCHAT_SELF_TEST: '1' }) },
   });
   bot = child;
   let badKey = false;
   child.on('message', (message) => {
-    if (message.type === 'caption') overlay.send({ type: 'caption', caption: { ...message.caption, text: correct(message.caption.text) } });
+    if (message.type === 'caption') showCaption(message.caption);
+    else if (message.type === 'channel') channel = message.channel ?? '';
+    else if (message.type === 'log') writeLog(message.text);
     else if (message.type === 'speaking') overlay.send(message);
-    else if (message.type === 'status') update({ status: message.text });
+    else if (message.type === 'status') update({ status: message.text, problem: message.problem });
     else if (message.type === 'ready') update({ inviteUrl: message.inviteUrl });
     else if (message.type === 'self-test') void finishSelfTest(message);
     else if (message.type === 'bad-key') {
       badKey = true;
-      update({ status: `⚠ ${message.text}`, error: message.text });
+      update({ status: message.text, problem: true, error: message.text });
       openSettings();
     }
   });
-  child.on('exit', () => {
+  child.on('exit', (code) => {
+    writeLog(`Boten avslutades med kod ${code}.`);
     if (bot !== child) return;
     bot = undefined;
     overlay.send({ type: 'silence' });
     if (quitting || badKey) return;
     if (SELF_TEST) void finishSelfTest({ ok: false, text: 'Boten avslutades i förtid.' });
-    update({ status: 'Ingen kontakt med Discord. Försöker igen …', inviteUrl: '' });
+    update({ status: 'Ingen kontakt med Discord. Försöker igen …', problem: true, inviteUrl: '' });
     restartTimer = setTimeout(startBot, RESTART_AFTER_MS);
   });
 }
@@ -100,7 +120,7 @@ function openSettings() {
   }
   settingsWindow = new BrowserWindow({
     width: 560,
-    height: 940,
+    height: 960,
     title: 'AkoChat – inställningar',
     icon: path.join(__dirname, 'icon.png'),
     backgroundColor: '#151922',
@@ -144,7 +164,11 @@ ipcMain.handle('correct', (_event, correction) => {
     return `Kunde inte spara: ${error.message}`;
   }
 });
-ipcMain.on('settings-look', (_event, look) => overlay.setLook(look));
+ipcMain.on('settings-look', (_event, look) => {
+  overlay.setLook(look);
+  calls = mentions(overlay.getLook().names);
+});
+ipcMain.handle('report', () => copyReport());
 ipcMain.on('settings-open', (_event, name) => {
   const url = name === 'invite' ? state.inviteUrl : LINKS[name];
   if (url) void shell.openExternal(url);
@@ -191,7 +215,9 @@ if (!app.requestSingleInstanceLock()) {
     correct = corrector(parseWords(loadWords()));
     Menu.setApplicationMenu(null);
     overlay = require('./overlay-window.cjs');
-    overlay.createOverlay({ openSettings });
+    overlay.createOverlay({ openSettings, copyReport });
+    calls = mentions(overlay.getLook().names);
+    writeLog(`AkoChat ${app.getVersion()} startar.`);
     startBot();
   });
 }

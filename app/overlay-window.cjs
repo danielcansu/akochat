@@ -6,7 +6,7 @@ const path = require('node:path');
 const LOCK_KEY = 'Ctrl+Shift+F8';
 const HIDE_KEY = 'Ctrl+Shift+F9';
 const MIN = { width: 260, height: 120 };
-const DEFAULTS = { bounds: null, fontSize: 20, opacity: 0.55, locked: false, fade: true };
+const DEFAULTS = { bounds: null, fontSize: 20, opacity: 0.55, locked: false, fade: true, names: 'Ako' };
 
 const settingsFile = path.join(app.getPath('userData'), 'overlay.json');
 const settings = { ...DEFAULTS, ...readSettings() };
@@ -16,6 +16,7 @@ let window;
 let tray;
 let saveTimer;
 let openSettings = () => {};
+let copyReport = () => {};
 
 function readSettings() {
   try {
@@ -65,7 +66,7 @@ function setLocked(locked) {
 const between = (low, value, high) => Math.min(high, Math.max(low, value));
 
 function getLook() {
-  return { fontSize: settings.fontSize, opacity: settings.opacity, fade: settings.fade };
+  return { fontSize: settings.fontSize, opacity: settings.opacity, fade: settings.fade, names: settings.names };
 }
 
 /** Ändrar utseendet direkt, så att det syns medan man drar i reglagen. */
@@ -73,6 +74,7 @@ function setLook(look) {
   if (Number.isFinite(look.fontSize)) settings.fontSize = between(12, look.fontSize, 48);
   if (Number.isFinite(look.opacity)) settings.opacity = between(0, look.opacity, 1);
   if (typeof look.fade === 'boolean') settings.fade = look.fade;
+  if (typeof look.names === 'string') settings.names = look.names;
   sendState();
   updateTray();
   save();
@@ -96,6 +98,7 @@ function updateTray() {
         click: (item) => setLook({ fade: item.checked }),
       },
       { label: 'Inställningar …', click: () => openSettings() },
+      { label: 'Kopiera felrapport', click: () => void copyReport() },
       { type: 'separator' },
       { label: 'Avsluta AkoChat', click: () => app.quit() },
     ]),
@@ -110,6 +113,7 @@ function send(message) {
 
 function createOverlay(options) {
   openSettings = options.openSettings;
+  copyReport = options.copyReport;
   window = new BrowserWindow({
     ...startBounds(),
     title: 'AkoChat',

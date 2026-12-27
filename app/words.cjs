@@ -94,7 +94,17 @@ function corrector(entries) {
   };
 }
 
+/** Säger någon ett av namnen? Även stavningar som låter likadant och genitiv räknas. */
+function mentions(names) {
+  const wanted = split(names).map((name) => name.split(' ').map(sound).join(' '));
+  if (wanted.length === 0) return () => false;
+  return (text) => {
+    const heard = (text.match(/[\p{L}\p{N}]+/gu) ?? []).map(sound).join(' ');
+    return wanted.some((name) => new RegExp(`(?<!${LETTER})${escape(name)}s?(?!${LETTER})`, 'u').test(heard));
+  };
+}
+
 /** Är det riskabelt att alltid byta ut texten? Ett ensamt vanligt ord förekommer överallt. */
 const isCommon = (text) => COMMON.has(clean(text).toLowerCase());
 
-module.exports = { parseWords, addCorrection, corrector, isCommon };
+module.exports = { parseWords, addCorrection, corrector, isCommon, mentions };

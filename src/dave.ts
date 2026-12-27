@@ -27,6 +27,15 @@ export interface AudioStats {
   ok: number;
   unencrypted: number;
   failed: number;
+  /** Oläsbara paket i rad, per person. */
+  unreadable: Map<string, number>;
+}
+
+export const newStats = (): AudioStats => ({ ok: 0, unencrypted: 0, failed: 0, unreadable: new Map() });
+
+function unreadable(stats: AudioStats, userId: string): void {
+  stats.failed++;
+  stats.unreadable.set(userId, (stats.unreadable.get(userId) ?? 0) + 1);
 }
 
 export function patchSession(dave: DaveSession, stats: AudioStats): void {
@@ -36,21 +45,23 @@ export function patchSession(dave: DaveSession, stats: AudioStats): void {
     if (!dave.session?.ready) {
       // Nycklarna är inte på plats än. Krypterat ljud skulle bara bli brus.
       if (!isEncrypted(packet)) return packet;
-      stats.failed++;
+      unreadable(stats, userId);
       return null;
     }
     try {
       const audio = dave.session.decrypt(userId, AUDIO, packet);
       failures.delete(userId);
+      stats.unreadable.delete(userId);
       stats.ok++;
       return audio;
     } catch (error) {
       // Paketet var aldrig krypterat, vilket händer när någon precis har anslutit.
       if (String(error).includes('UnencryptedWhenPassthroughDisabled')) {
         stats.unencrypted++;
+        stats.unreadable.delete(userId);
         return packet;
       }
-      stats.failed++;
+      unreadable(stats, userId);
       const count = (failures.get(userId) ?? 0) + 1;
       failures.set(userId, count);
       if (count > MAX_FAILURES && !dave.reinitializing && dave.pendingTransitions.size === 0) {
@@ -88,7 +99,7 @@ export function hardenReceiver(connection: VoiceConnection, stats: AudioStats): 
       return original(...args);
     } catch {
       // Ett trasigt paket är 20 ms ljud. Hoppa över det i stället för att stänga strömmen.
-      stats.failed++;
+      unreadable(stats, String(args[4]));
       return null;
     }
   };

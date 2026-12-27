@@ -24,6 +24,9 @@ function showValues() {
   document.getElementById('background-value').textContent = `${background.value} %`;
 }
 
+const names = document.getElementById('names');
+names.addEventListener('input', () => settings.look({ names: names.value }));
+
 document.getElementById('look').addEventListener('input', () => {
   showValues();
   settings.look({ fontSize: Number(font.value), opacity: Number(background.value) / 100, fade: fade.checked });
@@ -33,6 +36,7 @@ function show(state) {
   font.value = state.look.fontSize;
   background.value = Math.round(state.look.opacity * 100);
   fade.checked = state.look.fade;
+  if (document.activeElement !== names) names.value = state.look.names;
   showValues();
   document.getElementById('status').textContent = state.status;
   error.textContent = state.error;
@@ -61,6 +65,12 @@ form.addEventListener('submit', async (event) => {
   button.disabled = false;
   if (problem) error.textContent = problem;
   else for (const input of form.querySelectorAll('[type=password]')) input.value = '';
+});
+const report = document.getElementById('report');
+report.addEventListener('click', async () => {
+  await settings.report();
+  report.textContent = 'Kopierad';
+  setTimeout(() => (report.textContent = 'Kopiera felrapport'), 3_000);
 });
 document.addEventListener('click', (event) => {
   const name = event.target.dataset?.open;

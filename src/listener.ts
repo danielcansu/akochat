@@ -1,6 +1,6 @@
 import { EndBehaviorType, type VoiceConnection } from '@discordjs/voice';
 import OpusScript from 'opusscript';
-import { type AudioStats, hardenReceiver } from './dave.ts';
+import { type AudioStats, hardenReceiver, newStats } from './dave.ts';
 import { type EngineError, SAMPLE_RATE, type SpeechEngine } from './engine.ts';
 import { type Caption, Speaker, type Speaking } from './speaker.ts';
 
@@ -12,6 +12,8 @@ export interface ListenerOptions {
   onCaption(caption: Caption): void;
   onError(error: EngineError): void;
   onSpeaking(speaking: Speaking): void;
+  /** Någon har låtit länge utan att det har blivit text. Kan också vara en mikrofon som brusar. */
+  onStuck(): void;
 }
 
 interface Participant {
@@ -21,7 +23,7 @@ interface Participant {
 
 /** Lyssnar på en röstkanal och skickar varje persons ljud till en egen Speaker. */
 export class Listener {
-  readonly stats: AudioStats = { ok: 0, unencrypted: 0, failed: 0 };
+  readonly stats: AudioStats = newStats();
   private readonly participants = new Map<string, Participant>();
   private readonly known = new Set<string>();
   private readonly ignored = new Set<string>();
@@ -38,7 +40,13 @@ export class Listener {
     for (const { speaker } of this.participants.values()) speaker.refresh();
   }
 
+  /** Flest oläsbara paket i rad från någon som är kvar i samtalet. */
+  get unreadable(): number {
+    return Math.max(0, ...this.stats.unreadable.values());
+  }
+
   leave(userId: string): void {
+    this.stats.unreadable.delete(userId);
     this.options.connection.receiver.subscriptions.get(userId)?.destroy();
     const participant = this.participants.get(userId);
     participant?.speaker.close();
@@ -59,7 +67,11 @@ export class Listener {
     // Prenumerera direkt, så att de första orden sparas medan namnet hämtas.
     const audio = this.options.connection.receiver.subscribe(userId, { end: { behavior: EndBehaviorType.Manual } });
     audio.on('error', () => audio.destroy());
-    audio.on('close', () => this.known.has(userId) && !this.closed && this.leave(userId));
+    audio.on('close', () => {
+      // Personen kan redan ha gått in igen och fått en ny ström.
+      const current = this.options.connection.receiver.subscriptions.get(userId);
+      if (this.known.has(userId) && !this.closed && (!current || current === audio)) this.leave(userId);
+    });
 
     const name = await this.options.nameOf(userId).catch(() => 'Okänd');
     if (name === undefined) {
@@ -69,8 +81,8 @@ export class Listener {
     }
     if (this.closed || audio.destroyed) return;
 
-    const { engine, onCaption, onError, onSpeaking } = this.options;
-    const speaker = new Speaker(userId, name, engine, onCaption, onError, onSpeaking);
+    const { engine, onCaption, onError, onSpeaking, onStuck } = this.options;
+    const speaker = new Speaker(userId, name, engine, onCaption, onError, onSpeaking, onStuck);
     // Opus kan avkodas direkt till det format taligenkänningen vill ha.
     const decoder = new OpusScript(SAMPLE_RATE as 16000, 1);
     this.participants.set(userId, { speaker, decoder });

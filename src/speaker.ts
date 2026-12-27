@@ -29,6 +29,11 @@ const CLOSE_AFTER_MS = 60_000;
 /** Ger taltjänsten tid att skicka klart den sista repliken. */
 const REFRESH_AFTER_MS = 3_000;
 const RETRY_AFTER_MS = 3_000;
+/** Fel nyckel eller slut på saldo. Försök ändå ibland, så att texten kommer tillbaka när det är löst. */
+const RETRY_FATAL_AFTER_MS = 30_000;
+
+/** Så mycket ljud i rad utan ett enda ord tyder på att strömmen har fastnat. */
+const STUCK_AFTER_BYTES = 60_000 * BYTES_PER_MS;
 
 const SILENCE = Buffer.alloc(TICK_MS * BYTES_PER_MS);
 
@@ -42,6 +47,7 @@ export class Speaker {
   private speaking = false;
   private sequence = 0;
   private startedAt = 0;
+  private unheard = 0;
   private readonly timer: NodeJS.Timeout;
 
   constructor(
@@ -51,6 +57,7 @@ export class Speaker {
     private readonly onCaption: (caption: Caption) => void,
     private readonly onError: (error: EngineError) => void,
     private readonly onSpeaking: (speaking: Speaking) => void,
+    private readonly onStuck: () => void = () => {},
   ) {
     this.timer = setInterval(() => this.tick(), TICK_MS);
   }
@@ -65,6 +72,12 @@ export class Speaker {
     }
     this.finished = false;
     this.stream.write(pcm);
+    this.unheard += pcm.length;
+    if (this.unheard >= STUCK_AFTER_BYTES) {
+      this.unheard = 0;
+      this.onStuck();
+      this.stream.close(); // Nästa ljud öppnar en ny.
+    }
   }
 
   /** Byter till en ny ström vid nästa paus, utan att avbryta en pågående replik. */
@@ -102,6 +115,7 @@ export class Speaker {
     this.stale = false;
     return this.engine.open({
       onText: (text, final) => {
+        this.unheard = 0;
         if (!this.startedAt) this.startedAt = Date.now();
         this.onCaption({
           id: `${this.userId}-${this.sequence}`,
@@ -120,7 +134,7 @@ export class Speaker {
         this.stream = undefined;
         this.finished = true;
         if (error) {
-          this.retryAt = error.fatal ? Infinity : Date.now() + RETRY_AFTER_MS;
+          this.retryAt = Date.now() + (error.fatal ? RETRY_FATAL_AFTER_MS : RETRY_AFTER_MS);
           this.onError(error);
         }
       },

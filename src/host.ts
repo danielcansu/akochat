@@ -8,7 +8,12 @@ export type AppMessage = { type: 'quit' } | { type: 'words'; words: WordEntry[] 
 export type HostMessage =
   | { type: 'caption'; caption: Caption }
   | { type: 'speaking'; speaking: Speaking }
-  | { type: 'status'; text: string }
+  /** Röstkanalen som ska textas, så att appen kan återuppta den om boten kraschar. */
+  | { type: 'channel'; channel?: string }
+  /** Till loggfilen. Får aldrig innehålla det som sägs. */
+  | { type: 'log'; text: string }
+  /** `problem`: något är fel och ska synas tydligt. */
+  | { type: 'status'; text: string; problem?: boolean }
   /** Inloggad. Länken bjuder in boten till en server. */
   | { type: 'ready'; inviteUrl: string }
   /** En nyckel saknas eller godkänns inte, så det är ingen idé att starta om. */

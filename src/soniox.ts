@@ -20,6 +20,7 @@ export interface SonioxOptions {
   languages: string[];
   /** Ord som ska kännas igen. Hämtas varje gång en ström öppnas, så att listan är aktuell. */
   terms?: () => string[];
+  pingIntervalMs?: number;
 }
 
 interface SonioxMessage {
@@ -48,19 +49,29 @@ class SonioxStream implements TranscriptStream {
   private closed = false;
   private readonly ping: NodeJS.Timeout;
   private pingId = 0;
+  private lastHeard = Date.now();
+  /** Ljud har skickats sedan Soniox senast hördes av. */
+  private unanswered = false;
 
   constructor(options: SonioxOptions, private readonly handlers: TranscriptHandlers) {
     this.ws = new WebSocket(options.url, {
       headers: { Authorization: `Bearer ${options.apiKey}` },
       handshakeTimeout: CONNECT_TIMEOUT_MS,
     });
+    const pingInterval = options.pingIntervalMs ?? PING_INTERVAL_MS;
     this.ping = setInterval(() => {
+      // En bruten uppkoppling kan se öppen ut i flera minuter. Soniox svarar på varje ping, så tystnad betyder att den är död.
+      if (this.ws.readyState === WebSocket.OPEN && Date.now() - this.lastHeard > 3 * pingInterval) {
+        this.end(this.unanswered ? new EngineError('Tappade kontakten med Soniox. Ansluter igen.', false) : undefined);
+        return;
+      }
       if (this.ws.readyState === WebSocket.OPEN) {
         this.ws.send(JSON.stringify({ type: 'ping', id: ++this.pingId }));
       }
-    }, PING_INTERVAL_MS);
+    }, pingInterval);
 
     this.ws.on('open', () => {
+      this.lastHeard = Date.now();
       this.ws.send(
         JSON.stringify({
           model: 'stt-rt-v6',
@@ -92,6 +103,7 @@ class SonioxStream implements TranscriptStream {
 
   write(pcm: Buffer): void {
     if (this.closed || pcm.length === 0) return;
+    this.unanswered = true;
     if (this.ws.readyState === WebSocket.OPEN) {
       this.ws.send(pcm);
     } else if (this.pendingBytes + pcm.length <= MAX_PENDING_BYTES) {
@@ -113,7 +125,16 @@ class SonioxStream implements TranscriptStream {
 
   private onMessage(raw: string): void {
     if (this.closed) return;
-    const message = JSON.parse(raw) as SonioxMessage;
+    this.lastHeard = Date.now();
+    this.unanswered = false;
+    let message: SonioxMessage;
+    try {
+      message = JSON.parse(raw) as SonioxMessage;
+    } catch {
+      // Felet från JSON.parse kan innehålla det som sades, så det skickas inte vidare.
+      this.end(new EngineError('Soniox skickade ett svar som inte går att läsa.', false));
+      return;
+    }
     if (message.error_code) {
       this.end(apiError(message));
       return;
@@ -149,7 +170,7 @@ class SonioxStream implements TranscriptStream {
     // Tappa inte det som redan har visats om anslutningen bryts mitt i en replik.
     const text = this.lastShown || this.finalText.trim();
     if (text) this.handlers.onText(text, true);
-    if (this.ws.readyState === WebSocket.OPEN) this.ws.close(1000);
+    if (this.ws.readyState === WebSocket.OPEN && !error) this.ws.close(1000);
     else this.ws.terminate();
     this.handlers.onClose(error);
   }
@@ -164,7 +185,7 @@ function httpError(status: number): EngineError {
 function apiError(message: SonioxMessage): EngineError {
   const code = message.error_code ?? 0;
   if ([401, 402, 403].includes(code)) return httpError(code);
-  const detail = `Soniox: ${message.error_message ?? message.error_type ?? code}`;
+  const detail = `Soniox svarade med ett fel: ${message.error_message ?? message.error_type ?? code}`;
   // 400 är en felaktig begäran och blir inte bättre av att upprepas.
   return new EngineError(detail, code === 400);
 }

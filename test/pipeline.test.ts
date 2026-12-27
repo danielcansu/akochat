@@ -6,13 +6,14 @@ import { after, test } from 'node:test';
 import { type VoiceConnection, VoiceReceiver } from '@discordjs/voice';
 import OpusScript from 'opusscript';
 // @ts-expect-error Appens egna filer är vanlig JavaScript utan typer.
-import { addCorrection, corrector, isCommon, parseWords } from '../app/words.cjs';
+import { addCorrection, corrector, isCommon, mentions, parseWords } from '../app/words.cjs';
 import { type WebSocket, WebSocketServer } from 'ws';
-import { type DaveSession, patchSession } from '../src/dave.ts';
+import { type DaveSession, newStats, patchSession } from '../src/dave.ts';
 import { Listener } from '../src/listener.ts';
 import { SonioxEngine } from '../src/soniox.ts';
 import { vocabulary } from '../src/vocabulary.ts';
-import type { Caption, Speaking } from '../src/speaker.ts';
+import { Watchdog } from '../src/watchdog.ts';
+import { type Caption, Speaker, type Speaking } from '../src/speaker.ts';
 
 /** Låtsas vara Soniox: svarar med antalet mottagna ljudbyte som "ord". */
 async function fakeSoniox(onSocket?: (socket: WebSocket) => void) {
@@ -115,6 +116,7 @@ test('två personer blir två separata, namngivna repliker', async () => {
     onCaption: (caption) => captions.push(caption),
     onError: (error) => assert.fail(error.message),
     onSpeaking: (event) => speaking.push(event),
+    onStuck: () => {},
   });
 
   const encoder = new OpusScript(48000, 2);
@@ -173,6 +175,7 @@ test('fel nyckel ger ett begripligt fel och inga nya försök', async () => {
     onCaption: () => {},
     onError: (error) => errors.push(error.message),
     onSpeaking: () => {},
+    onStuck: () => {},
   });
   const encoder = new OpusScript(48000, 2);
   for (let i = 0; i < 30; i++) {
@@ -186,7 +189,7 @@ test('fel nyckel ger ett begripligt fel och inga nya försök', async () => {
 });
 
 test('dekrypteringen släpper igenom okrypterat ljud och återhämtar sig', () => {
-  const stats = { ok: 0, unencrypted: 0, failed: 0 };
+  const stats = newStats();
   const packet = Buffer.from([1, 2, 3, 4]);
   let error = 'DecryptionFailed(UnencryptedWhenPassthroughDisabled)';
   const recovered: number[] = [];
@@ -203,7 +206,19 @@ test('dekrypteringen släpper igenom okrypterat ljud och återhämtar sig', () =
 
   dave.session = undefined;
   assert.equal(dave.decrypt(Buffer.from([1, 2, 0xfa, 0xfa]), 'a'), null, 'krypterat ljud utan nycklar slängs');
-  assert.deepEqual(stats, { ok: 0, unencrypted: 1, failed: 38 });
+  assert.equal(stats.unencrypted, 1);
+  assert.equal(stats.failed, 38);
+  assert.equal(stats.unreadable.get('a'), 38);
+
+  // Fastnar bibliotekets egen återhämtning ska vakten få veta det.
+  dave.session = { ready: true, decrypt: () => { throw new Error('NoValidCryptorFound'); } };
+  dave.reinitializing = true;
+  for (let i = 0; i < 250; i++) dave.decrypt(packet, 'a');
+  assert.equal(recovered.length, 1);
+  assert.match(new Watchdog().check({ ready: true, unreadable: stats.unreadable.get('a')! })!, /dekryptera/);
+  dave.session = { ready: true, decrypt: () => packet };
+  dave.decrypt(packet, 'a');
+  assert.equal(stats.unreadable.size, 0);
 });
 
 test('ordlistan har namn och egna ord först, utan dubbletter och med tak', () => {
@@ -246,4 +261,57 @@ test('skiljetecken mellan felhörda ord spelar ingen roll, och vanliga ord varna
   assert.equal(corrector(parseWords('Karazhan = kan han'))('Till kan, han nu'), 'Till Karazhan nu');
   assert.equal(isCommon('Kan'), true);
   assert.equal(isCommon('kan han'), false);
+});
+
+test('vakten ansluter om när rösten har varit nere en stund, men inte vid korta avbrott', () => {
+  const watchdog = new Watchdog();
+  assert.equal(watchdog.check({ ready: false, unreadable: 0 }, 0), undefined);
+  assert.equal(watchdog.check({ ready: false, unreadable: 0 }, 14_000), undefined);
+  assert.equal(watchdog.check({ ready: true, unreadable: 100 }, 14_500), undefined);
+  assert.equal(watchdog.check({ ready: false, unreadable: 0 }, 20_000), undefined);
+  assert.match(watchdog.check({ ready: false, unreadable: 0 }, 35_000)!, /nere/);
+});
+
+test('en person med trasigt ljud får inte vakten att ansluta om hela tiden', () => {
+  const watchdog = new Watchdog();
+  const broken = { ready: true, unreadable: 300 };
+  const reconnects = [];
+  for (let second = 0; second <= 600; second++) if (watchdog.check(broken, second * 1000)) reconnects.push(second);
+  assert.deepEqual(reconnects, [0, 60, 180, 420]);
+});
+
+test('en taltjänst som slutar svara utan att stänga byts mot en ny anslutning', async () => {
+  const server = new WebSocketServer({ port: 0 });
+  await once(server, 'listening');
+  after(() => {
+    for (const socket of server.clients) socket.terminate();
+    server.close();
+  });
+  let connections = 0;
+  // Den första anslutningen dör tyst. Den andra fungerar.
+  server.on('connection', (socket) => {
+    const dead = ++connections === 1;
+    socket.on('message', (_data, isBinary) => {
+      if (!dead && isBinary) socket.send(JSON.stringify({ tokens: [{ text: 'tillbaka', is_final: false }] }));
+    });
+  });
+  const errors: string[] = [];
+  const texts: string[] = [];
+  const engine = new SonioxEngine({ apiKey: 'x', url: `ws://127.0.0.1:${(server.address() as AddressInfo).port}`, languages: ['sv'], pingIntervalMs: 100 });
+  const speaker = new Speaker('a', 'Ako', engine, (caption) => texts.push(caption.text), (error) => errors.push(error.message), () => {});
+  for (let i = 0; i < 90 && texts.length === 0; i++) {
+    speaker.audio(Buffer.alloc(640));
+    await wait(50);
+  }
+  speaker.close();
+  assert.match(errors[0]!, /Tappade kontakten/);
+  assert.equal(connections, 2);
+  assert.equal(texts[0], 'tillbaka');
+});
+
+test('namnet känns igen i olika stavningar, men inte inuti andra ord', () => {
+  const calls = mentions('Ako, Stora Björn');
+  for (const text of ['Ako, kom hit!', 'Var är Acko?', 'akkos mage', 'Hallå stora björn']) assert.equal(calls(text), true, text);
+  for (const text of ['Vi packar', 'Backa!', 'stora berg', '']) assert.equal(calls(text), false, text);
+  assert.equal(mentions(' , ')('Ako'), false);
 });

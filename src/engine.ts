@@ -24,7 +24,7 @@ export interface SpeechEngine {
 }
 
 export class EngineError extends Error {
-  /** `fatal`: det är ingen idé att försöka igen, till exempel vid fel nyckel. */
+  /** `fatal`: löser sig inte av sig självt, till exempel fel nyckel. */
   constructor(message: string, readonly fatal: boolean) {
     super(message);
     this.name = 'EngineError';

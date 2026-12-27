@@ -50,6 +50,18 @@ Namnet på den som pratar tänds längst ner innan texten har kommit. När föns
 
 Lås, Dölj, Inställningar och Avsluta finns även i den blå ikonen vid klockan. Inställningarna sparas till nästa gång.
 
+Repliker där någon säger *Ako* lyser gult och kanten blinkar till. Namnen ändras i inställningarna, och stavningar som
+låter likadant räknas också.
+
+## Om något slutar fungera
+
+AkoChat ansluter igen av sig själv om kontakten med Discord eller Soniox bryts, och fortsätter texta samma samtal om
+boten startas om. Under tiden syns en röd ruta som säger vad som är fel. Hjälper det inte, tryck på *Kopiera felrapport*
+i rutan, i inställningarna eller i ikonen vid klockan, och klistra in den till den som hjälper dig.
+
+Rapporten bygger på `%APPDATA%\AkoChat\log.txt`. Den innehåller tekniska händelser och röstkanalens namn, men inte
+nycklarna eller det som sägs.
+
 ## Utveckla
 
 Du behöver [Node.js](https://nodejs.org) 22.12 eller senare. Lägg `DISCORD_TOKEN` och `SONIOX_API_KEY` i `.env`
@@ -68,10 +80,12 @@ ljudpaket som gick att läsa. Många oläsbara betyder att Discords kryptering s
 |---|---|
 | `app/main.cjs` | Startar appen, inställningarna och boten |
 | `app/overlay-window.cjs` | Fönstret ovanpå spelet |
+| `app/report.cjs` | Loggfilen och felrapporten |
 | `app/keys.cjs` | Sparar nycklarna krypterat och ordlistan |
 | `app/words.cjs` | Läser ordlistan och lägger till rättningar |
 | `src/main.ts` | Boten: inloggning, kommandon och röstanslutning |
 | `src/listener.ts` | En ljudström per person från Discord |
+| `src/watchdog.ts` | Avgör när röstanslutningen har fastnat och måste göras om |
 | `src/dave.ts` | Går runt kända fel i hur biblioteket läser krypterat ljud |
 | `src/vocabulary.ts` | WoW-ord och namn som hjälper taligenkänningen |
 | `src/speaker.ts` | Delar upp en persons ljud i repliker (`Caption`) |

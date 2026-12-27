@@ -22,6 +22,10 @@
       <div class="row"><button type="submit">Spara</button><button type="button" id="cancel" class="quiet">Avbryt</button></div>
     </form>
     <button id="latest" hidden>↓ Till senaste</button>
+    <div id="problem" role="alert" hidden>
+      <span><b id="problem-text"></b><span id="problem-help"></span></span>
+      <button type="button" id="report">Kopiera felrapport</button>
+    </div>
     <footer><span id="speaking" aria-hidden="true"></span><span id="status">Startar …</span></footer>
     <div id="grip" title="Dra för att ändra storlek"></div>
     <script src="overlay.js"></script>

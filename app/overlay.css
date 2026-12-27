@@ -79,3 +79,17 @@ body { transition: opacity 0.2s; }
 /* Bara när fönstret är låst: i upplåst läge håller någon på med det. */
 body.locked.quiet { opacity: 0.12; transition: opacity 1.5s; }
 #hint { margin: 4px 0 0; font-size: 13px; color: #ffd166; }
+/* Någon säger läsarens namn. */
+.caption.mention { margin-left: -6px; padding: 3px 8px 3px 12px; background: rgb(255 209 102 / 0.28); border-left: 6px solid #ffd166; border-radius: 4px; font-weight: 600; }
+body.called::after {
+  content: ""; position: absolute; inset: 0; border: 4px solid #ffd166; border-radius: 10px; opacity: 0; pointer-events: none;
+  animation: called 0.7s ease-in-out 3;
+}
+@keyframes called { 50% { opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { body.called::after { animation: called 2s ease-in-out 1; } }
+#problem { display: flex; gap: 12px; align-items: center; margin: 4px 12px; padding: 8px 12px; font-size: 14px; color: #fff; background: #8a1f2b; border-radius: 6px; }
+#problem[hidden], body.locked #report, body:not(.locked) #problem-help { display: none; }
+#problem > span { flex: 1; }
+#problem-text { display: block; }
+#report { flex: none; background: #fff; color: #6d1520; font-weight: 600; }
+#problem:not([hidden]) ~ footer #status { display: none; }

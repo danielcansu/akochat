@@ -47,7 +47,14 @@ function belongsTo(element, userId) {
 function wake() {
   document.body.classList.remove('quiet');
   clearTimeout(fadeTimer);
-  fadeTimer = setTimeout(() => document.body.classList.toggle('quiet', fade && speaking.size === 0), FADE_AFTER_MS);
+  fadeTimer = setTimeout(() => document.body.classList.toggle('quiet', fade && speaking.size === 0 && problem.hidden), FADE_AFTER_MS);
+}
+
+/** Kanten blinkar till, så att det märks även när blicken är på spelet. */
+function flash() {
+  document.body.classList.remove('called');
+  void document.body.offsetWidth; // Startar om animationen om någon säger namnet igen.
+  document.body.classList.add('called');
 }
 
 function showSpeakers() {
@@ -102,6 +109,11 @@ akochat.onCaption((caption) => {
     while (list.children.length > MAX_CAPTIONS) list.firstChild.remove();
     list.firstChild.classList.remove('same');
   }
+  // Texten kan ändras medan personen pratar, men har namnet sagts en gång ska det synas direkt.
+  if (caption.mention && !row.classList.contains('mention')) {
+    row.classList.add('mention');
+    flash();
+  }
   // En äldre pågående replik ska inte räknas som den senaste raden.
   if (row === list.lastChild) last = { userId: caption.userId, at: Date.now() };
   if (!caption.final) {
@@ -125,8 +137,20 @@ akochat.onSilence(() => {
   showSpeakers();
 });
 
-akochat.onStatus((text) => {
+const problem = document.getElementById('problem');
+const report = document.getElementById('report');
+report.addEventListener('click', async () => {
+  await akochat.report();
+  report.textContent = 'Kopierad';
+  setTimeout(() => (report.textContent = 'Kopiera felrapport'), 3_000);
+});
+
+akochat.onStatus((text, isProblem) => {
   status.textContent = text;
+  // Statusraden döljs medan någon pratar. Ett fel måste synas ändå.
+  problem.hidden = !isProblem;
+  document.getElementById('problem-text').textContent = text;
+  if (following) toBottom();
   wake();
 });
 
@@ -136,6 +160,7 @@ akochat.onState((state) => {
   document.body.classList.toggle('locked', state.locked);
   document.querySelector('.lock').title = `Låser fönstret så att musen går igenom till spelet. ${state.lockKey} låser upp igen.`;
   document.querySelector('.lock').textContent = `Lås (${state.lockKey})`;
+  document.getElementById('problem-help').textContent = `Blir det inte bättre? Lås upp med ${state.lockKey} och kopiera en felrapport.`;
   fade = state.fade;
   wake();
   if (state.locked) edit();
