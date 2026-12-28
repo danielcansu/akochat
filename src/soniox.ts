@@ -33,10 +33,20 @@ interface SonioxMessage {
 
 export class SonioxEngine implements SpeechEngine {
   readonly name = 'Soniox';
+  /** Det som Soniox tar betalt för. Skrivs i loggen, så att kostnaden går att följa. */
+  readonly usage = { streams: 0, milliseconds: 0 };
   constructor(private readonly options: SonioxOptions) {}
 
   open(handlers: TranscriptHandlers): TranscriptStream {
-    return new SonioxStream(this.options, handlers);
+    const openedAt = Date.now();
+    this.usage.streams++;
+    return new SonioxStream(this.options, {
+      onText: handlers.onText,
+      onClose: (error) => {
+        this.usage.milliseconds += Date.now() - openedAt;
+        handlers.onClose(error);
+      },
+    });
   }
 }
 
@@ -83,7 +93,6 @@ class SonioxStream implements TranscriptStream {
           context: {
             general: [
               { key: 'domain', value: 'World of Warcraft' },
-              { key: 'topic', value: 'Vänner pratar i Discord medan de spelar' },
             ],
             terms: options.terms?.() ?? [],
           },

@@ -1,8 +1,13 @@
 import type { Caption, Speaking } from './speaker.ts';
 import type { WordEntry } from './vocabulary.ts';
 
+export interface Person {
+  id: string;
+  name: string;
+}
+
 /** Det appen skickar till boten. */
-export type AppMessage = { type: 'quit' } | { type: 'words'; words: WordEntry[] };
+export type AppMessage = { type: 'quit' } | { type: 'words'; words: WordEntry[] } | { type: 'muted'; ids: string[] };
 
 /** Det boten berättar för appen som startade den (app/main.cjs). */
 export type HostMessage =
@@ -10,6 +15,8 @@ export type HostMessage =
   | { type: 'speaking'; speaking: Speaking }
   /** Röstkanalen som ska textas, så att appen kan återuppta den om boten kraschar. */
   | { type: 'channel'; channel?: string }
+  /** Personerna i röstkanalen, så att det går att välja vilka som ska textas. */
+  | { type: 'people'; people: Person[] }
   /** Till loggfilen. Får aldrig innehålla det som sägs. */
   | { type: 'log'; text: string }
   /** `problem`: något är fel och ska synas tydligt. */

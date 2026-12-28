@@ -32,7 +32,34 @@ document.getElementById('look').addEventListener('input', () => {
   settings.look({ fontSize: Number(font.value), opacity: Number(background.value) / 100, fade: fade.checked });
 });
 
+const people = document.getElementById('people');
+let shownPeople = '';
+
+function showPeople(list) {
+  // Rita bara om när något har ändrats, så att markeringen inte hoppar för den som använder tangentbordet.
+  const key = JSON.stringify(list);
+  if (key === shownPeople) return;
+  shownPeople = key;
+  const focused = document.activeElement?.dataset.person;
+  people.replaceChildren(
+    ...list.map(({ id, name, present, on }) => {
+      const label = document.createElement('label');
+      const box = document.createElement('input');
+      label.className = 'check';
+      box.type = 'checkbox';
+      box.checked = on;
+      box.dataset.person = id;
+      box.addEventListener('change', () => settings.person({ id, name }, box.checked));
+      label.append(box, present ? name : `${name} (inte i samtalet)`);
+      return label;
+    }),
+  );
+  if (list.length === 0) people.textContent = 'Här syns de som är i röstkanalen när textningen är igång.';
+  if (focused) people.querySelector(`[data-person="${CSS.escape(focused)}"]`)?.focus();
+}
+
 function show(state) {
+  showPeople(state.people);
   font.value = state.look.fontSize;
   background.value = Math.round(state.look.opacity * 100);
   fade.checked = state.look.fade;

@@ -19,7 +19,7 @@ sparar det om man inte själv använder en tjänst som lagrar.
      *New Application*, sedan *Bot* och *Reset Token*. Inga "Privileged Gateway Intents" behövs.
    - **Soniox API-nyckel:** skapa ett konto på [console.soniox.com](https://console.soniox.com), fyll på saldot och
      välj *Get API key*. [Priset](https://soniox.com/pricing) är cirka 0,12 dollar per timme och öppen ljudström.
-     Varje person som pratar får en egen ström, som stängs efter en minuts tystnad.
+     Varje person som pratar får en egen ström, som stängs efter 20 sekunders tystnad.
 3. Tryck på *Bjud in boten till en server* och välj er server.
 4. Gå in i en röstkanal och skriv `/textning start` i Discord. Avsluta med `/textning stopp`.
 
@@ -29,6 +29,9 @@ det bara ska rättas den här gången. Ord som låter likadant rättas av sig sj
 och "Akko" rätt. Listan går att ändra i inställningarna, där `Karazhan = kan han` betyder "byt alltid ut".
 
 Kör AkoChat på en dator åt gången med samma bot, annars svarar båda på kommandona. Boten textar ett samtal i taget.
+
+Under *Vilka ska textas?* i inställningarna går det att stänga av personer. Deras ljud skickas då inte till Soniox och
+kostar inget. Varje ny ström kostar lite, eftersom ordlistan skickas med, så håll den egna ordlistan kort.
 
 ## Fönstret ovanpå WoW
 
@@ -81,6 +84,7 @@ ljudpaket som gick att läsa. Många oläsbara betyder att Discords kryptering s
 | `app/main.cjs` | Startar appen, inställningarna och boten |
 | `app/overlay-window.cjs` | Fönstret ovanpå spelet |
 | `app/report.cjs` | Loggfilen och felrapporten |
+| `app/people.cjs` | Sparar vilka som inte ska textas |
 | `app/keys.cjs` | Sparar nycklarna krypterat och ordlistan |
 | `app/words.cjs` | Läser ordlistan och lägger till rättningar |
 | `src/main.ts` | Boten: inloggning, kommandon och röstanslutning |

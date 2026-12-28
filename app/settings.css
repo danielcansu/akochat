@@ -23,3 +23,5 @@ summary { margin-bottom: 10px; font-weight: 600; cursor: pointer; }
 #ready p { margin: 0 0 14px; }
 code { padding: 1px 5px; background: #0d1017; border-radius: 4px; }
 .note { margin: 14px 0 0; font-size: 13px; color: #aeb8cc; }
+#people { margin-bottom: 8px; }
+#people .check { padding: 3px 0; margin: 0; }

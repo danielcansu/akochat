@@ -3,6 +3,7 @@ const { app, BrowserWindow, clipboard, ipcMain, Menu, safeStorage, shell, utilit
 const fs = require('node:fs');
 const path = require('node:path');
 const { getKeys, loadKeys, saveKeys, loadWords, saveWords } = require('./keys.cjs');
+const { getMuted, listPeople, setMuted } = require('./people.cjs');
 const { createReport, writeLog } = require('./report.cjs');
 const { addCorrection, corrector, isCommon, mentions, parseWords } = require('./words.cjs');
 
@@ -33,6 +34,8 @@ let correct = (text) => text;
 let calls = () => false;
 /** Röstkanalen som textas. Finns kvar om boten kraschar, så att den nya kan fortsätta. */
 let channel = '';
+/** De som är i röstkanalen. */
+let present = [];
 /** Det som visas i inställningarna. */
 const state = { status: 'Startar …', problem: false, error: '', inviteUrl: '' };
 
@@ -45,7 +48,7 @@ function update(changes) {
 
 function publicState() {
   const keys = getKeys();
-  return { ...state, look: overlay.getLook(), words: loadWords(), saved: { DISCORD_TOKEN: Boolean(keys.DISCORD_TOKEN), SONIOX_API_KEY: Boolean(keys.SONIOX_API_KEY) } };
+  return { ...state, look: overlay.getLook(), words: loadWords(), people: listPeople(present), saved: { DISCORD_TOKEN: Boolean(keys.DISCORD_TOKEN), SONIOX_API_KEY: Boolean(keys.SONIOX_API_KEY) } };
 }
 
 function showCaption(caption) {
@@ -71,14 +74,17 @@ function startBot() {
   const child = utilityProcess.fork(path.join(__dirname, '..', 'dist', 'bot.mjs'), [], {
     serviceName: 'AkoChat-bot',
     stdio: app.isPackaged ? 'ignore' : 'inherit',
-    env: { ...process.env, ...keys, WORDS: JSON.stringify(parseWords(loadWords())), AKOCHAT_CHANNEL: channel, ...(SELF_TEST && { AKOCHAT_SELF_TEST: '1' }) },
+    env: { ...process.env, ...keys, WORDS: JSON.stringify(parseWords(loadWords())), MUTED: JSON.stringify(getMuted()), AKOCHAT_CHANNEL: channel, ...(SELF_TEST && { AKOCHAT_SELF_TEST: '1' }) },
   });
   bot = child;
   let badKey = false;
   child.on('message', (message) => {
     if (message.type === 'caption') showCaption(message.caption);
     else if (message.type === 'channel') channel = message.channel ?? '';
-    else if (message.type === 'log') writeLog(message.text);
+    else if (message.type === 'people') {
+      present = message.people;
+      update({});
+    } else if (message.type === 'log') writeLog(message.text);
     else if (message.type === 'speaking') overlay.send(message);
     else if (message.type === 'status') update({ status: message.text, problem: message.problem });
     else if (message.type === 'ready') update({ inviteUrl: message.inviteUrl });
@@ -93,6 +99,7 @@ function startBot() {
     writeLog(`Boten avslutades med kod ${code}.`);
     if (bot !== child) return;
     bot = undefined;
+    present = [];
     overlay.send({ type: 'silence' });
     if (quitting || badKey) return;
     if (SELF_TEST) void finishSelfTest({ ok: false, text: 'Boten avslutades i förtid.' });
@@ -167,6 +174,15 @@ ipcMain.handle('correct', (_event, correction) => {
 ipcMain.on('settings-look', (_event, look) => {
   overlay.setLook(look);
   calls = mentions(overlay.getLook().names);
+});
+ipcMain.on('settings-person', (_event, person, on) => {
+  try {
+    setMuted(person, !on);
+  } catch (error) {
+    writeLog(`Kunde inte spara vilka som ska textas: ${error.message}`);
+  }
+  bot?.postMessage({ type: 'muted', ids: getMuted() });
+  update({});
 });
 ipcMain.handle('report', () => copyReport());
 ipcMain.on('settings-open', (_event, name) => {

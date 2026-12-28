@@ -12,6 +12,8 @@ export interface ListenerOptions {
   onCaption(caption: Caption): void;
   onError(error: EngineError): void;
   onSpeaking(speaking: Speaking): void;
+  /** De som inte ska textas. Deras ljud tas inte ens emot från Discord. */
+  muted?: Iterable<string>;
   /** Någon har låtit länge utan att det har blivit text. Kan också vara en mikrofon som brusar. */
   onStuck(): void;
 }
@@ -27,10 +29,12 @@ export class Listener {
   private readonly participants = new Map<string, Participant>();
   private readonly known = new Set<string>();
   private readonly ignored = new Set<string>();
+  private muted: Set<string>;
   private closed = false;
 
   constructor(private readonly options: ListenerOptions) {
     const { receiver } = options.connection;
+    this.muted = new Set(options.muted);
     hardenReceiver(options.connection, this.stats);
     receiver.speaking.on('start', (userId) => void this.join(userId));
   }
@@ -38,6 +42,14 @@ export class Listener {
   /** Ordlistan har ändrats: låt taltjänsten få den nya så snart var och en tystnar. */
   refresh(): void {
     for (const { speaker } of this.participants.values()) speaker.refresh();
+  }
+
+  /** Byter vilka som inte ska textas, mitt i samtalet. */
+  setMuted(userIds: Iterable<string>): void {
+    this.muted = new Set(userIds);
+    for (const userId of this.muted) this.leave(userId);
+    // Den som pratar just nu när någon slås på ska inte behöva tystna först.
+    for (const userId of this.options.connection.receiver.speaking.users.keys()) void this.join(userId);
   }
 
   /** Flest oläsbara paket i rad från någon som är kvar i samtalet. */
@@ -61,7 +73,7 @@ export class Listener {
   }
 
   private async join(userId: string): Promise<void> {
-    if (this.closed || this.known.has(userId) || this.ignored.has(userId)) return;
+    if (this.closed || this.known.has(userId) || this.ignored.has(userId) || this.muted.has(userId)) return;
     this.known.add(userId);
 
     // Prenumerera direkt, så att de första orden sparas medan namnet hämtas.

@@ -315,3 +315,69 @@ test('namnet känns igen i olika stavningar, men inte inuti andra ord', () => {
   for (const text of ['Vi packar', 'Backa!', 'stora berg', '']) assert.equal(calls(text), false, text);
   assert.equal(mentions(' , ')('Ako'), false);
 });
+
+test('den som är avstängd skickas aldrig till taltjänsten, och kan slås på och av mitt i samtalet', async () => {
+  const soniox = await fakeSoniox();
+  const { connection, receiver, send } = fakeDiscord(fakeDave((_user, packet) => packet));
+  receiver.ssrcMap.update({ userId: 'a', audioSSRC: 1 });
+  receiver.ssrcMap.update({ userId: 'b', audioSSRC: 2 });
+  const engine = new SonioxEngine({ apiKey: 'x', url: soniox.url, languages: ['sv'] });
+  const listener = new Listener({
+    connection,
+    engine,
+    muted: ['b'],
+    nameOf: async (id) => id,
+    onCaption: () => {},
+    onError: (error) => assert.fail(error.message),
+    onSpeaking: () => {},
+    onStuck: () => {},
+  });
+  const encoder = new OpusScript(48000, 2);
+  const talk = async (packets: number) => {
+    for (let i = 0; i < packets; i++) {
+      for (const ssrc of [1, 2]) send(ssrc, encoder.encode(tone(), 960));
+      await wait(20);
+    }
+  };
+  await talk(10);
+  assert.equal(engine.usage.streams, 1);
+  assert.equal(receiver.subscriptions.has('b'), false);
+
+  // B slås på medan hen pratar, och A stängs av.
+  listener.setMuted(['a']);
+  await talk(10);
+  assert.equal(engine.usage.streams, 2);
+  assert.equal(receiver.subscriptions.has('a'), false);
+  assert.equal(receiver.subscriptions.has('b'), true);
+  listener.close();
+});
+
+test('strömmen stängs vid tystnad, och inget ljud försvinner när nästa öppnas', async () => {
+  // Svarar sent, som en server långt bort.
+  const server = new WebSocketServer({ port: 0, verifyClient: (_info, accept) => void setTimeout(() => accept(true), 400) });
+  await once(server, 'listening');
+  after(() => {
+    for (const socket of server.clients) socket.terminate();
+    server.close();
+  });
+  const received: Buffer[][] = [];
+  server.on('connection', (socket) => {
+    const audio: Buffer[] = [];
+    received.push(audio);
+    socket.on('message', (data, isBinary) => isBinary && audio.push(data as Buffer));
+  });
+  const engine = new SonioxEngine({ apiKey: 'x', url: `ws://127.0.0.1:${(server.address() as AddressInfo).port}`, languages: ['sv'] });
+  const speaker = new Speaker('a', 'Ako', engine, () => {}, (error) => assert.fail(error.message), () => {}, () => {}, 1_500);
+  for (let turn = 1; turn <= 2; turn++) {
+    for (let i = 1; i <= 40; i++) {
+      speaker.audio(Buffer.alloc(640, i));
+      await wait(20);
+    }
+    await wait(2_000);
+    assert.equal(engine.usage.streams, turn);
+    const heard = Buffer.concat(received[turn - 1]!);
+    for (let i = 1; i <= 40; i++) assert.equal(heard[(i - 1) * 640], i, `paket ${i} i ström ${turn}`);
+  }
+  assert.ok(engine.usage.milliseconds > 3_000);
+  speaker.close();
+});

@@ -24,8 +24,11 @@ const SILENCE_AFTER_MS = 200;
 /** Lagom långt för att namnet inte ska blinka mellan orden. */
 const NOT_SPEAKING_AFTER_MS = 600;
 const FINISH_AFTER_MS = 900;
-/** Taltjänsten tar betalt så länge strömmen är öppen. */
-const CLOSE_AFTER_MS = 60_000;
+/**
+ * Taltjänsten tar betalt så länge strömmen är öppen, även när det är tyst. Men varje ny ström kostar också, eftersom
+ * ordlistan skickas igen: ungefär lika mycket som 20 sekunders öppen ström. Kortare än så blir alltså inte billigare.
+ */
+const CLOSE_AFTER_MS = 20_000;
 /** Ger taltjänsten tid att skicka klart den sista repliken. */
 const REFRESH_AFTER_MS = 3_000;
 const RETRY_AFTER_MS = 3_000;
@@ -58,6 +61,7 @@ export class Speaker {
     private readonly onError: (error: EngineError) => void,
     private readonly onSpeaking: (speaking: Speaking) => void,
     private readonly onStuck: () => void = () => {},
+    private readonly closeAfter = CLOSE_AFTER_MS,
   ) {
     this.timer = setInterval(() => this.tick(), TICK_MS);
   }
@@ -106,7 +110,7 @@ export class Speaker {
       this.stream.finishUtterance();
     } else if (!this.finished && quietFor >= SILENCE_AFTER_MS) {
       this.stream.write(SILENCE);
-    } else if (quietFor >= (this.stale ? REFRESH_AFTER_MS : CLOSE_AFTER_MS)) {
+    } else if (quietFor >= (this.stale ? REFRESH_AFTER_MS : this.closeAfter)) {
       this.stream.close();
     }
   }

@@ -1,15 +1,12 @@
 /**
  * Ord som taligenkänningen annars lätt missar. Bara ovanliga ord och namn hör hemma här:
  * vanliga ord gör ingen nytta, se https://docs.soniox.com/stt/concepts/context.mdx
+ * Listan ska vara kort, för Soniox tar betalt för den varje gång en ström öppnas.
  */
 const WOW_TERMS = [
-  'World of Warcraft', 'WoW', 'Azeroth', 'Stormwind', 'Orgrimmar', 'Ironforge', 'Dalaran',
-  'dungeon', 'raid', 'Mythic+', 'keystone', 'heroic', 'boss', 'trash', 'adds', 'pull', 'wipe', 'aggro', 'taunt', 'kite',
-  'interrupt', 'dispel', 'crowd control', 'cooldown', 'Bloodlust', 'Heroism', 'battle res', 'healthstone', 'summon',
-  'tank', 'healer', 'DPS', 'buff', 'debuff', 'proc', 'AoE', 'DoT', 'HoT', 'loot', 'BoE', 'transmog', 'item level',
-  'quest', 'world quest', 'battleground', 'arena', 'guild', 'auction house', 'hearthstone', 'mount', 'respec', 'addon',
-  'Death Knight', 'Demon Hunter', 'Druid', 'Evoker', 'Hunter', 'Mage', 'Monk', 'Paladin', 'Priest', 'Rogue', 'Shaman',
-  'Warlock', 'Warrior', 'Horde', 'Alliance',
+  'Azeroth', 'Stormwind', 'Orgrimmar', 'Ironforge', 'Dalaran', 'Mythic+', 'keystone', 'adds', 'aggro', 'taunt', 'kite',
+  'dispel', 'Bloodlust', 'battle res', 'healthstone', 'DPS', 'debuff', 'proc', 'AoE', 'DoT', 'HoT', 'BoE', 'transmog',
+  'respec', 'addon',
 ];
 
 /** En rad i ordlistan. Appen byter själv ut felhörningarna, se app/words.cjs. */

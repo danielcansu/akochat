@@ -36,7 +36,7 @@ try {
   throw error;
 }
 const { debug } = config;
-let { words } = config;
+let { words, muted } = config;
 const engine = new SonioxEngine({ apiKey: config.sonioxApiKey, url: config.sonioxUrl, languages: config.languages, terms });
 const client = new Client({ intents: [GatewayIntentBits.Guilds, GatewayIntentBits.GuildVoiceStates] });
 
@@ -77,6 +77,8 @@ function disconnect(reason: string): void {
   if (connection.state.status !== VoiceConnectionStatus.Destroyed) connection.destroy();
   const { ok, unencrypted, failed } = listener.stats;
   log(`${reason} Ljudpaket: ${ok} dekrypterade, ${unencrypted} okrypterade, ${failed} oläsbara.`);
+  const { streams, milliseconds } = engine.usage;
+  log(`${engine.name} sedan starten: ${streams} strömmar, ${Math.round(milliseconds / 60_000)} minuter.`);
 }
 
 function stop(reason: string, problem = false): void {
@@ -85,6 +87,19 @@ function stop(reason: string, problem = false): void {
   call = undefined;
   status(reason, problem);
   send({ type: 'channel' });
+  void sendPeople();
+}
+
+/** Berättar för appen vilka som är i röstkanalen. */
+async function sendPeople(): Promise<void> {
+  const current = call;
+  const channel = current?.channel;
+  const states = channel ? [...channel.guild.voiceStates.cache.values()].filter((state) => state.channelId === channel.id) : [];
+  const members = await Promise.all(states.map((state) => state.member ?? channel!.guild.members.fetch(state.id).catch(() => null)));
+  // Någon kan ha gått medan uppgifterna hämtades. Då kommer ett nyare svar.
+  if (call !== current || call?.channel !== channel) return;
+  const people = members.filter((member) => member && !member.user.bot && member.voice.channelId === channel?.id);
+  send({ type: 'people', people: people.map((member) => ({ id: member!.id, name: member!.displayName })) });
 }
 
 async function start(channel: VoiceBasedChannel): Promise<void> {
@@ -144,6 +159,7 @@ async function connect(current: NonNullable<typeof call>): Promise<void> {
   const listener = new Listener({
     connection,
     engine,
+    muted,
     nameOf: async (userId) => {
       const member = await channel.guild.members.fetch(userId);
       return member.user.bot ? undefined : member.displayName;
@@ -181,6 +197,7 @@ async function connect(current: NonNullable<typeof call>): Promise<void> {
   if (current.session !== session) return;
   status(`Textar ${current.channel.name}`);
   log(`Textar ${current.channel.name} med ${engine.name}. Säg något!`);
+  void sendPeople();
 
   const timer = setInterval(() => {
     if (current.session !== session) {
@@ -250,12 +267,14 @@ client.on(Events.InteractionCreate, async (interaction) => {
 
 client.on(Events.VoiceStateUpdate, (before, after) => {
   if (!call) return;
+  if (before.channelId !== after.channelId && [before.channelId, after.channelId].includes(call.channel.id)) void sendPeople();
   if (after.id === client.user?.id) {
     // Boten har flyttats till en annan röstkanal.
     if (after.channel && after.guild.id === call.channel.guild.id && after.channelId !== call.channel.id) {
       call.channel = after.channel;
       send({ type: 'channel', channel: after.channel.id });
       status(`Textar ${after.channel.name}`);
+      void sendPeople();
     }
     return;
   }
@@ -281,6 +300,11 @@ function quit(): void {
 }
 onMessage((message) => {
   if (message.type === 'quit') return quit();
+  if (message.type === 'muted') {
+    muted = message.ids;
+    call?.session?.listener.setMuted(muted);
+    return;
+  }
   words = message.words;
   call?.session?.listener.refresh();
 });
